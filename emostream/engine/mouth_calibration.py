@@ -29,8 +29,12 @@ TARGET_BILABIAL = 0.03
 TARGET_VOWEL = 0.22
 # Rest mouth in pauses (lips relaxed, nearly touching), cross-faded in by the behaviour layer.
 SILENT_REST = 0.06
-GAIN_RANGE = (0.8, 1.6)
-REST_RANGE = (0.08, 0.30)
+GAIN_RANGE = (0.5, 1.6)
+# The speaking rest must stay moderately open: a relaxed mouth held open with the teeth showing
+# reads as a smile (MEAD evaluation, 2 Dec 2026: rest up to 0.31 turned neutral speech into
+# "happy", emotion F1 0.777 -> 0.669). Above the cap, the gain is lowered instead, so /p b m/
+# still just closes (softer closures) rather than pressing.
+REST_RANGE = (0.08, 0.15)
 
 
 def calibrate_mouth(rt, avatar, x_s_kp: np.ndarray, probes: dict, target_bilabial: float | None = None,
@@ -70,7 +74,11 @@ def calibrate_mouth(rt, avatar, x_s_kp: np.ndarray, probes: dict, target_bilabia
                slope_open=round(s_open, 3), slope_close=round(s_close, 3))
     if s_open - s_close > 0.02:
         g = float(np.clip((tv - tb) / (s_open - s_close), *GAIN_RANGE))
-        rest = float(np.clip(tb - g * s_close, *REST_RANGE))
+        rest = tb - g * s_close
+        if rest > REST_RANGE[1]:            # priority: a neutral-looking rest, then no pressing
+            rest = REST_RANGE[1]
+            g = float(np.clip((rest - tb) / -s_close, *GAIN_RANGE)) if s_close < 0 else g
+        rest = float(np.clip(rest, *REST_RANGE))
         rt._calibrate_rest(avatar, x_s_kp, rest)
         avatar.articulation_gain = g
         log.update(gain=round(g, 3), rest_target=round(rest, 3), rest_final=avatar.rest_ratio)

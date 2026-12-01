@@ -4,6 +4,8 @@ This describes the backend **as implemented** on branch `iteration/lovable-ui-in
 
 Reference client: `frontend/src/lib/` (`protocol.ts`, `session.ts`, `audio.ts`, `player.ts`). The product UI (`web/`) imports these same files (alias `@engine`), so there is one implementation of the protocol. Reference test client: `evaluation/benchmarks/ws_client.py`.
 
+**Change on 2 Dec 2026:** the deployment has two origins. The site (`web`, CPU) serves the pages and a GPU-free `/api/info` with `engine_url` (where `/ws/session` and `/api/export` live) and `engine: {state: "idle"|"running", workers, busy_sessions, idle_stop_s}`. The engine (`engine`, GPU, started on demand) serves `/ws/session` and `/api/export` with CORS for the site. `ready.session.portrait` adds `rest_ratio_before`, `rest_ratio`, `mouth_calibrated`, `articulation_gain`. A client served by a local backend (no `engine_url`) uses its own origin as before.
+
 **Change on 17 Nov 2026 (Lovable UI integration):** the WebSocket and HTTP API are unchanged. Only what the worker serves as pages changed (§1, "Pages").
 
 ## 1. Deployment facts

@@ -60,8 +60,9 @@ def test_bilabial_closes_and_vowels_open_on_any_face(slope_open, slope_close):
     g = av.articulation_gain
     assert MC.GAIN_RANGE[0] <= g <= MC.GAIN_RANGE[1]
     assert log["check_bilabial"] == pytest.approx(MC.TARGET_BILABIAL, abs=0.01)
-    # the gain is bounded, so the vowel target is met unless the bound is reached
-    if MC.GAIN_RANGE[0] < g < MC.GAIN_RANGE[1]:
+    assert log["rest_target"] <= MC.REST_RANGE[1] + 1e-6           # neutral-looking speaking rest
+    # vowels reach their target unless the rest cap or the gain bound took priority
+    if log["rest_target"] < MC.REST_RANGE[1] - 1e-6 and MC.GAIN_RANGE[0] < g < MC.GAIN_RANGE[1]:
         assert log["check_vowel"] == pytest.approx(MC.TARGET_VOWEL, abs=0.01)
     assert av.lip_delta_silent is not None and log["silent_rest"] == pytest.approx(MC.SILENT_REST)
     assert float(av.lip_delta.reshape(-1)[0]) == pytest.approx(log["rest_target"], abs=1e-3)   # speaking rest restored

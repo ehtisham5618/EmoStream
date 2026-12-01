@@ -68,6 +68,8 @@ def render(tag: str, variant: dict, run: str = "ph_aug", names: list[str] | None
         probes = dict(np.load(f"{C.MODELS}/emostream/{run}/mouth_probes.npz"))
         MC.TARGET_BILABIAL = float(variant.get("target_bilabial", MC.TARGET_BILABIAL))
         MC.TARGET_VOWEL = float(variant.get("target_vowel", MC.TARGET_VOWEL))
+        if "rest_max" in variant:
+            MC.REST_RANGE = (MC.REST_RANGE[0], float(variant["rest_max"]))
     wav, _ = librosa.load(audio, sr=16000, mono=True)
     pdir = f"{ROOT}/portraits"
     files = sorted(os.listdir(pdir))
