@@ -76,7 +76,8 @@ def generate(tag: str, behaviour: str = "ditto", run: str = "base", split: str =
              steps: int = 10, valid_frames: int = 10, exp_gain: float = 1.0, pose_gain: float = 1.0,
              intensity: float = 1.0, size: int = 512, force_emotion: str = "", hop: int = 5,
              emotions: str = "", levels: str = "3", emotion_gain: float = 1.0, force_emotions: str = "",
-             slot: int = 4, portrait: str = "") -> dict:
+             slot: int = 4, portrait: str = "", mouth_cal: bool = False, natural: float = 0.0,
+             vowel_target: float = 0.0, bilabial_target: float = 0.0, rest_max: float = 0.0) -> dict:
     import os
     import subprocess
     import time
@@ -106,7 +107,7 @@ def generate(tag: str, behaviour: str = "ditto", run: str = "base", split: str =
             from emostream.engine.behaviour_emostream import EmoStreamBehaviour
 
             return EmoStreamBehaviour(runtime, av, timeline, net, exp_gain=exp_gain, pose_gain=pose_gain, hop=hop,
-                                      emotion_gain=emotion_gain, slot=slot)
+                                      emotion_gain=emotion_gain, slot=slot, natural=natural)
         if behaviour == "ditto_full":
             from emostream.engine.behaviour_emostream import DittoFullFace
 
@@ -148,7 +149,19 @@ def generate(tag: str, behaviour: str = "ditto", run: str = "base", split: str =
             actor = r["actor"]
             if actor not in avatars:
                 # ``portrait``: one portrait (path under /data) for every clip, e.g. to test a user's face
-                avatars[actor] = rt.register(f"{C.DATA}/{portrait}" if portrait else f"{C.DATA}/eval/{split}/{actor}/portrait.png")
+                probes = None
+                if mouth_cal:   # per-portrait mouth calibration, as the live engine does
+                    from emostream.engine import mouth_calibration as MC
+
+                    probes = dict(np.load(f"{C.MODELS}/emostream/{run}/mouth_probes.npz"))
+                    if vowel_target > 0:
+                        MC.TARGET_VOWEL = vowel_target
+                    if bilabial_target > 0:
+                        MC.TARGET_BILABIAL = bilabial_target
+                    if rest_max > 0:
+                        MC.REST_RANGE = (MC.REST_RANGE[0], rest_max)
+                avatars[actor] = rt.register(f"{C.DATA}/{portrait}" if portrait else f"{C.DATA}/eval/{split}/{actor}/portrait.png",
+                                             mouth_probes=probes)
             gt = f"{C.DATA}/mead_v2/gt256/{actor}/{r['clip_id']}.mp4"
             wav = f"/tmp/{r['clip_id']}.wav"
             subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", gt, "-vn", "-ac", "1", "-ar", "16000", wav],
@@ -219,9 +232,22 @@ def score(tag: str, split: str = "val", per_cell: int = 4, do_sync: bool = True)
 
     # ---- emotion + identity (frame sampling) ----------------------------------------------
     from hsemotion_onnx.facial_emotions import HSEmotionRecognizer
+
+    # The classifier's weights are downloaded from GitHub on first use; that download fails
+    # intermittently (HTTP 503, 2 Dec 2026), so a copy is kept on the data volume.
+    import shutil
+
+    cache, local = f"{C.DATA}/cache/hsemotion/enet_b2_8.onnx", os.path.expanduser("~/.hsemotion/enet_b2_8.onnx")
+    if os.path.exists(cache) and not os.path.exists(local):
+        os.makedirs(os.path.dirname(local), exist_ok=True)
+        shutil.copy(cache, local)
     from insightface.app import FaceAnalysis
 
     fer = HSEmotionRecognizer(model_name="enet_b2_8")
+    if os.path.exists(local) and not os.path.exists(cache):
+        os.makedirs(os.path.dirname(cache), exist_ok=True)
+        shutil.copy(local, cache)
+        C.data_vol.commit()
     classes = [fer.idx_to_class[i] for i in range(len(fer.idx_to_class))]
     keep = [i for i, c in enumerate(classes) if c in HSE]
     keep_names = [HSE[classes[i]] for i in keep]
@@ -317,11 +343,15 @@ def score(tag: str, split: str = "val", per_cell: int = 4, do_sync: bool = True)
 def gen(tag: str, behaviour: str = "ditto", run: str = "base", split: str = "val", per_cell: int = 4,
         exp_gain: float = 1.0, pose_gain: float = 1.0, force_emotion: str = "", then_score: bool = True,
         hop: int = 5, intensity: float = 1.0, emotions: str = "", levels: str = "3", sync: bool = False,
-        mouth: bool = True, emotion_gain: float = 1.0, force_emotions: str = "", slot: int = 4, portrait: str = ""):
+        mouth: bool = True, emotion_gain: float = 1.0, force_emotions: str = "", slot: int = 4, portrait: str = "",
+        mouth_cal: bool = False, natural: float = 0.0, vowel_target: float = 0.0, bilabial_target: float = 0.0,
+        rest_max: float = 0.0):
     print(json.dumps(generate.remote(slot=slot, portrait=portrait, tag=tag, behaviour=behaviour, run=run, split=split, per_cell=per_cell,
                                      exp_gain=exp_gain, pose_gain=pose_gain, force_emotion=force_emotion, hop=hop,
                                      intensity=intensity, emotions=emotions, levels=levels,
-                                     emotion_gain=emotion_gain, force_emotions=force_emotions), indent=1))
+                                     emotion_gain=emotion_gain, force_emotions=force_emotions,
+                                     mouth_cal=mouth_cal, natural=natural, vowel_target=vowel_target,
+                                     bilabial_target=bilabial_target, rest_max=rest_max), indent=1))
     if force_emotions:      # cross-conditioning: score emotion and identity for each selection
         for e in force_emotions.split(","):
             r = score.remote(tag=f"{tag}_{e}", split=split, per_cell=per_cell, do_sync=False)
