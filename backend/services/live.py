@@ -74,7 +74,15 @@ class GpuEngineProvider:
     """Real engine. One live session at a time per GPU worker."""
 
     def __init__(self, checkpoints: str, emostream_checkpoint: str | None, max_latency_ms: float | None = 450.0,
-                 tensorrt: bool = False, emotion_gain: float = 1.0, hop: int = 1, slot: int = 4):
+                 tensorrt: bool = False, emotion_gain: float = 1.0, hop: int = 1, slot: int = 4,
+                 lip_rest: float | None = None, articulation_gain: float = 1.0, natural: float = 0.0,
+                 mouth_calibration: bool = False):
+        """``lip_rest``: calibrate every portrait's rendered rest mouth to this lip ratio (closed
+        loop; None = the older open-mouth-only closing). ``articulation_gain``: size of mouth
+        movement around the rest mouth. ``natural``: strength of the speech-driven head motion
+        and phrase-end blinks (``emostream.engine.natural_motion``; 0 = off).
+        ``mouth_calibration``: per-portrait rest mouth and mouth-movement range
+        (``emostream.engine.mouth_calibration``), using ``mouth_probes.npz`` next to the checkpoint."""
         import torch
 
         from emostream.engine.runtime import Runtime
@@ -89,6 +97,14 @@ class GpuEngineProvider:
             self.net = BehaviourNet.load(torch.load(emostream_checkpoint, map_location="cpu", weights_only=False))
         self.max_latency_ms = max_latency_ms
         self.emotion_gain = emotion_gain
+        self.lip_rest = lip_rest
+        self.articulation_gain = articulation_gain
+        self.natural = natural
+        self.mouth_probes = None
+        if mouth_calibration and emostream_checkpoint:
+            probes = os.path.join(os.path.dirname(emostream_checkpoint), "mouth_probes.npz")
+            if os.path.exists(probes):
+                self.mouth_probes = dict(np.load(probes))
         # Live sessions: hop 1 (one frame per encoder window) gives evenly spaced frames and
         # the lowest delay; hop 5 (as in training) is slightly more accurate and is used for
         # exports and on GPUs that cannot afford five encoder passes per block.
@@ -139,6 +155,8 @@ class GpuEngineProvider:
             "emostream_parameters": self.net.n_parameters() if self.net is not None else None,
             "emostream_lookahead_frames": int(getattr(self.net.cfg, "lookahead", 0)) if self.net is not None else None,
             "emotion_gain": self.emotion_gain, "live_hop": self.hop, "live_slot": self.slot,
+            "lip_rest": self.lip_rest, "articulation_gain": self.articulation_gain, "natural_motion": self.natural,
+            "mouth_calibration": self.mouth_probes is not None,
         }
 
     def open_session(self, portrait: bytes, req: StartRequest, hop: int | None = None) -> LiveSession:
@@ -156,7 +174,7 @@ class GpuEngineProvider:
                 f.write(portrait)
                 path = f.name
             try:
-                avatar = self.rt.register(path)
+                avatar = self.rt.register(path, lip_rest=self.lip_rest, mouth_probes=self.mouth_probes)
             except Exception as e:  # noqa: BLE001
                 raise ProtocolError("no_face", "no usable face was found in the portrait") from e
             finally:
@@ -167,7 +185,9 @@ class GpuEngineProvider:
                     from emostream.engine.behaviour_emostream import EmoStreamBehaviour
 
                     return EmoStreamBehaviour(runtime, av, timeline, self.net, hop=hop or self.hop,
-                                              emotion_gain=self.emotion_gain, slot=self.slot)
+                                              emotion_gain=self.emotion_gain, slot=self.slot,
+                                              articulation_gain=self.articulation_gain, natural=self.natural,
+                                              seed=int(time.time() * 1000) % 100000)
                 return DittoBehaviour(runtime, av, timeline, sampling_timesteps=10, valid_frames=10)
 
             session = AvatarSession(self.rt, avatar, factory, emotion=req.emotion, intensity=req.intensity,
@@ -178,6 +198,12 @@ class GpuEngineProvider:
                 "mouth_open": bool(getattr(avatar, "mouth_open", False)),
                 "lip_open_ratio": round(float(getattr(avatar, "lip_ratio", 0.0)), 4),
                 "mouth_closed_automatically": getattr(avatar, "lip_delta", None) is not None,
+                # calibrated rest mouth: rendered lip ratio before / after (None if not calibrated)
+                "rest_ratio_before": _round(getattr(avatar, "rest_ratio_before", None)),
+                "rest_ratio": _round(getattr(avatar, "rest_ratio", None)),
+                "mouth_calibrated": getattr(avatar, "mouth_calibration", None) is not None
+                and "failed" not in getattr(avatar, "mouth_calibration", {}),
+                "articulation_gain": _round(getattr(avatar, "articulation_gain", None)),
             }
             lo, hi = session.behaviour.algorithmic_delay_frames
             adapter.algorithmic_delay_ms = [lo * 40, hi * 40]
@@ -232,6 +258,10 @@ class GpuEngineProvider:
             if adapter is not None:
                 adapter.close()
             shutil.rmtree(work, ignore_errors=True)
+
+
+def _round(x):
+    return None if x is None else round(float(x), 4)
 
 
 def encode_jpeg(rgb: np.ndarray, quality: int) -> bytes:

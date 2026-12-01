@@ -72,10 +72,15 @@ class Runtime:
 
     # ---- portrait -----------------------------------------------------------------
     def register(self, image_path: str, max_dim: int = 1920, close_open_mouth: bool = True,
-                 lip_target: float | None = None, lip_strength: float = 1.0) -> Avatar:
+                 lip_target: float | None = None, lip_strength: float = 1.0,
+                 lip_rest: float | None = None, mouth_probes: dict | None = None) -> Avatar:
         """Registers a portrait. If its mouth is open and ``close_open_mouth`` is set, the
         lip-closing keypoint offset is computed once and applied to every rendered frame,
-        so that the avatar rests with a closed mouth."""
+        so that the avatar rests with a closed mouth.
+
+        ``lip_rest``: instead, bring *every* portrait's lip opening to this ratio (opening a
+        closed mouth as well as closing an open one), so that all portraits start from the rest
+        mouth the behaviour model was trained relative to. Skipped within 0.02 of the target."""
         import cv2
         from core.atomic_components.loader import load_source_frames
         from core.atomic_components.motion_stitch import transform_keypoint
@@ -96,11 +101,64 @@ class Runtime:
         avatar.lip_ratio = lip_open_ratio(one["lmk203"])
         avatar.mouth_open = avatar.lip_ratio >= LIP_OPEN_THRESHOLD
         avatar.lip_delta = None
-        if close_open_mouth and avatar.mouth_open and self.lip_net is not None:
+        if mouth_probes is not None and self.lip_net is not None:
+            from .mouth_calibration import calibrate_mouth
+
+            calibrate_mouth(self, avatar, transform_keypoint(one["x_s_info"]), mouth_probes)
+        elif lip_rest is not None and self.lip_net is not None:
+            self._calibrate_rest(avatar, transform_keypoint(one["x_s_info"]), lip_rest, lip_strength)
+        elif close_open_mouth and avatar.mouth_open and self.lip_net is not None:
             avatar.lip_delta = lip_close_offset(self.lip_net, transform_keypoint(one["x_s_info"]), avatar.lip_ratio,
                                                 self.device, strength=lip_strength,
                                                 target=lip_target_for(avatar.lip_ratio) if lip_target is None else lip_target)
         return avatar
+
+    def rendered_lip_ratio(self, avatar: Avatar, motion: dict | None = None) -> float | None:
+        """Lip-opening ratio of a rendered frame (default: the rest frame, no motion; current lip
+        offset), measured with the same 203-point landmarks as the source photo; None if no face."""
+        x_s, x_d = self.keypoints_full_face(avatar, avatar.x_s_info if motion is None else motion)
+        img = self.render_keypoints(avatar, x_s, x_d, 512)
+        d = self.defaults
+        try:
+            info = self.sdk.avatar_registrar.source2info(
+                img, None, crop_scale=d.get("crop_scale", 2.3), crop_vx_ratio=d.get("crop_vx_ratio", 0),
+                crop_vy_ratio=d.get("crop_vy_ratio", -0.125), crop_flag_do_rot=d.get("crop_flag_do_rot", True))
+        except Exception:  # noqa: BLE001 - landmarks failed on the rendered frame
+            return None
+        return lip_open_ratio(info["lmk203"])
+
+    def _calibrate_rest(self, avatar: Avatar, x_s_kp: np.ndarray, target: float, strength: float = 1.0,
+                        tol: float = 0.015, steps: int = 5) -> None:
+        """Brings the *rendered* rest mouth to lip ratio ``target``, closed loop.
+
+        LivePortrait's retargeting network reaches the requested ratio on some faces and falls
+        short on others (closed-mouth photos often stay shut: 17 Nov / 2 Dec 2026 portrait
+        evaluation), so the request is corrected from what the renderer actually produced.
+        Stores the result on the avatar: ``lip_delta``, ``rest_ratio`` (measured),
+        ``rest_ratio_before`` and ``rest_steps``."""
+        avatar.lip_delta = None
+        before = self.rendered_lip_ratio(avatar)
+        avatar.rest_ratio_before = before
+        avatar.rest_steps = 0
+        if before is None or abs(before - target) <= tol:
+            avatar.rest_ratio = before
+            return
+        best = (abs(before - target), None, before)
+        request = target
+        for i in range(steps):
+            delta = lip_close_offset(self.lip_net, x_s_kp, avatar.lip_ratio, self.device, strength=strength,
+                                     target=float(request))
+            avatar.lip_delta = delta
+            r = self.rendered_lip_ratio(avatar)
+            avatar.rest_steps = i + 1
+            if r is None:
+                break
+            if abs(r - target) < best[0]:
+                best = (abs(r - target), delta, r)
+            if abs(r - target) <= tol:
+                break
+            request = float(np.clip(request + (target - r), 0.0, 0.8))
+        avatar.lip_delta, avatar.rest_ratio = best[1], best[2]
 
     # ---- rendering ----------------------------------------------------------------
     def new_stitcher(self, avatar: Avatar):
@@ -135,8 +193,13 @@ class Runtime:
             avatar._x_s_kp = transform_keypoint(avatar.x_s_info)
         x_d = transform_keypoint(x_d_info)
         x_d = self.sdk.motion_stitch.stitch_net(avatar._x_s_kp, x_d)
-        if getattr(avatar, "lip_delta", None) is not None:
-            x_d = x_d + avatar.lip_delta      # close the portrait's open mouth before animating
+        delta = getattr(avatar, "lip_delta", None)
+        silent = getattr(avatar, "lip_delta_silent", None)
+        w = float(x_d_info.get("lip_mix", 0.0)) if isinstance(x_d_info, dict) else 0.0
+        if silent is not None and w > 0.0:     # pauses: cross-fade to the relaxed silent rest mouth
+            delta = (1.0 - w) * (np.zeros_like(silent) if delta is None else delta) + w * silent
+        if delta is not None:
+            x_d = x_d + delta                 # the portrait's calibrated rest mouth
         return avatar._x_s_kp, x_d
 
     def blink_template(self):
