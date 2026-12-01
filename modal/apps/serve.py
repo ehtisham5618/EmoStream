@@ -25,6 +25,8 @@ Environment:
                         A10G, L4, T4). Output quality does not depend on the GPU, only speed does.
     EMOSTREAM_TENSORRT  "1" (default) for the TensorRT renderer, "0" for PyTorch (required on a T4)
     EMOSTREAM_ENGINE_IDLE_S  seconds the GPU worker stays up after its last request (default 120)
+    EMOSTREAM_MOUTH_CAL "1" (default): per-portrait rest mouth and movement range (any portrait)
+    EMOSTREAM_NATURAL   strength of speech-driven head motion and phrase-end blinks (default 1.0; 0 = off)
 """
 from __future__ import annotations
 
@@ -47,6 +49,8 @@ GPU = [g.strip() for g in os.environ.get("EMOSTREAM_GPU", "L40S").split(",") if 
 TENSORRT = os.environ.get("EMOSTREAM_TENSORRT", "1") == "1"   # needs an Ampere-or-newer GPU (not T4)
 # Shorter than a cold start makes no sense (a second session would pay for it again); 2 minutes
 # keeps a worker for back-to-back takes and stops it soon after the last one.
+MOUTH_CAL = os.environ.get("EMOSTREAM_MOUTH_CAL", "1")
+NATURAL = os.environ.get("EMOSTREAM_NATURAL", "1.0")
 ENGINE_IDLE_S = int(os.environ.get("EMOSTREAM_ENGINE_IDLE_S", "120"))
 # Pages allowed to call the engine's /api/export from another origin: this app's front end
 # (deployed or `modal serve`) and local development servers.
@@ -61,7 +65,8 @@ engine_image = C.engine_image(
     tensorrt=TENSORRT,
     env={"HF_HOME": f"{C.MODELS}/hf",    # speech-encoder weights cached on the models volume
          "EMOSTREAM_RUN": RUN, "EMOSTREAM_TENSORRT": "1" if TENSORRT else "0",
-         "EMOSTREAM_EMOTION_GAIN": EMOTION_GAIN, "EMOSTREAM_HOP": HOP, "EMOSTREAM_SLOT": SLOT},
+         "EMOSTREAM_EMOTION_GAIN": EMOTION_GAIN, "EMOSTREAM_HOP": HOP, "EMOSTREAM_SLOT": SLOT,
+         "EMOSTREAM_MOUTH_CAL": MOUTH_CAL, "EMOSTREAM_NATURAL": NATURAL},
     local_dirs=((str(C.ROOT / "backend"), "/root/backend"),),
 )
 
@@ -128,6 +133,8 @@ def engine():
         # adaptively and plays the voice with the picture, so a late frame is better than a
         # missing one; 450 ms skipped 4 % of frames when microphone audio arrived in bursts.
         max_latency_ms=float(os.environ.get("EMOSTREAM_MAX_LATENCY_MS", "1000")),
+        mouth_calibration=os.environ.get("EMOSTREAM_MOUTH_CAL", "1") == "1",
+        natural=float(os.environ.get("EMOSTREAM_NATURAL", "1.0")),
     )
     # One throw-away session before the first request is served; a real session then
     # starts on a warm engine. Uses the example portrait that ships with the Ditto repository.

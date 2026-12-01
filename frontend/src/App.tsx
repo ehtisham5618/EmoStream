@@ -203,7 +203,7 @@ export default function App() {
       },
       onReady: (info) => {
         setPhase("live");
-        setNotice(info.portrait?.mouth_open
+        setNotice(info.portrait?.mouth_open && !info.portrait?.mouth_calibrated
           ? "This photo shows an open mouth, so the avatar's mouth is being closed automatically. A photo with a closed mouth and a relaxed face gives the most natural result."
           : null);
         if (fileSamples) {

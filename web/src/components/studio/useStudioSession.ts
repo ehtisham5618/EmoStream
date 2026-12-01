@@ -559,7 +559,7 @@ export function useStudioSession({ preparing }: { preparing: boolean }) {
         readyRef.current = true;
         timesRef.current.ready = performance.now();
         setConn("open");
-        if (info.portrait?.mouth_open)
+        if (info.portrait?.mouth_open && !info.portrait?.mouth_calibrated)
           toast("This portrait shows an open mouth", {
             description:
               "The engine closes it before animating. A photo with a closed mouth and a relaxed face gives the most natural result.",

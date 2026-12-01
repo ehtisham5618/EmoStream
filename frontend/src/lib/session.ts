@@ -15,7 +15,9 @@ import {
 } from "./protocol";
 
 export interface ReadyInfo {
-  portrait?: { mouth_open?: boolean; lip_open_ratio?: number; mouth_closed_automatically?: boolean };
+  portrait?: { mouth_open?: boolean; lip_open_ratio?: number; mouth_closed_automatically?: boolean;
+    /** The engine fitted this portrait's rest mouth and mouth movement range (any portrait). */
+    mouth_calibrated?: boolean };
   algorithmic_delay_ms?: [number, number] | null;
   video?: { codec: VideoCodec; bitrate_kbps: number | null };
   frontend_build?: string | null;

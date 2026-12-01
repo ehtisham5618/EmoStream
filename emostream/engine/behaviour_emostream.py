@@ -26,6 +26,11 @@ class BlinkSchedule:
         self.next_start = int(self.rng.integers(min_gap // 2, max_gap))
         self.frame = 0
 
+    def trigger(self) -> None:
+        """Start a blink at the next frame (e.g. at the end of a phrase), unless one is running."""
+        if self.template is not None and not (0 <= self.frame - self.next_start < len(self.template)):
+            self.next_start = self.frame
+
     def step(self):
         """Offset (63,) for the current frame, or None when the eyes are open."""
         out = None
@@ -40,7 +45,7 @@ class BlinkSchedule:
 
 
 def absolute_motion(x_s_info: dict, source_deg: np.ndarray, delta: np.ndarray, eye_offset=None, mask=None,
-                    exp_gain: float = 1.0, pose_gain: float = 1.0, base_offset=None) -> dict:
+                    exp_gain: float = 1.0, pose_gain: float = 1.0, base_offset=None, pose_offset=None) -> dict:
     """Applies a 69-d motion delta (expression 63, rotation in degrees 3, translation 2,
     scale ratio 1) to a source portrait's motion; returns a complete driving dict.
     ``base_offset`` (63,) is added to the source expression first, e.g. the lip-closing
@@ -51,6 +56,8 @@ def absolute_motion(x_s_info: dict, source_deg: np.ndarray, delta: np.ndarray, e
     if eye_offset is not None:
         exp = exp + (eye_offset * mask if mask is not None else eye_offset)[None]
     pose = source_deg + pose_gain * delta[63:66]
+    if pose_offset is not None:   # extra rotation in degrees (pitch, yaw, roll), e.g. NaturalMotion
+        pose = pose + pose_offset
     t = x_s_info["t"].reshape(1, 3).copy()
     t[0, :2] += pose_gain * delta[66:68]
     scale = x_s_info["scale"].reshape(1, 1) * (1.0 + pose_gain * delta[68])
@@ -95,7 +102,8 @@ class EmoStreamBehaviour:
 
     def __init__(self, runtime, avatar, timeline: EmotionTimeline, net, chunk=(3, 5, 2), exp_gain: float = 1.0,
                  pose_gain: float = 1.0, blink: bool = True, seed: int = 0, fade_frames: int = 10, hop: int = 5,
-                 lip_close=None, emotion_gain: float = 1.0, slot: int = 4):
+                 lip_close=None, emotion_gain: float = 1.0, slot: int = 4, natural: float = 0.0,
+                 articulation_gain: float = 1.0):
         assert hop in (1, 5), "hop must be 1 (per frame) or 5 (per block)"
         assert 0 <= slot <= 4, "slot must be 0..4"
         self.slot = slot
@@ -124,10 +132,25 @@ class EmoStreamBehaviour:
         # Scale of the emotion branch's contribution. 1.0 is what the model learned; the
         # articulation branch is never scaled by it.
         self.emotion_gain = emotion_gain
+        # Scale of the articulation branch on the lip keypoints only (mouth movement size around
+        # the rest mouth); 1.0 = as trained.
+        # a portrait-specific gain from mouth calibration multiplies the configured one
+        self.articulation_gain = articulation_gain * float(getattr(avatar, "articulation_gain", 1.0))
+        from ..constants import LIP_KEYPOINTS
+
+        lip = np.zeros((21, 3), np.float32)
+        lip[list(LIP_KEYPOINTS)] = 1.0
+        self.lip_mask = np.concatenate([lip.reshape(-1), np.zeros(6, np.float32)])
         self.source_deg = runtime.source_degrees(avatar)
         self.mask = eye_mask()
         self.blinks = BlinkSchedule(runtime.blink_template() if blink else None, seed=seed)
         self.lip_close = lip_close   # (63,) keypoint offset that closes an open-mouthed portrait, or None
+        # Speech-driven head motion and phrase-end blinks on top of the model (0 = off).
+        from .natural_motion import NaturalMotion
+
+        # also drives the mouth's silent rest when the portrait has one (strength 0 = mouth only)
+        self.natural = (NaturalMotion(seed=seed, strength=natural)
+                        if natural > 0 or getattr(avatar, "lip_delta_silent", None) is not None else None)
         self.frames_out = 0
         self.feats = None            # features not yet consumed by the network
         self.last_deltas = []        # kept for motion-space evaluation
@@ -167,12 +190,27 @@ class EmoStreamBehaviour:
             out, self.state, parts = self.net(torch.from_numpy(x)[None].to(self.rt.device),
                                               torch.from_numpy(emo)[None].to(self.rt.device), self.state,
                                               return_parts=True)
-            if self.emotion_gain != 1.0:
-                out = parts["art"] + self.emotion_gain * parts["emo"]
+            if self.emotion_gain != 1.0 or self.articulation_gain != 1.0:
+                art = parts["art"]
+                if self.articulation_gain != 1.0:
+                    scale = torch.from_numpy(1.0 + (self.articulation_gain - 1.0) * self.lip_mask).to(art.device)
+                    art = art * scale
+                out = art + self.emotion_gain * parts["emo"]
         deltas = out[0].float().cpu().numpy()
         self.last_deltas.extend(deltas)
-        motions = [absolute_motion(self.avatar.x_s_info, self.source_deg, d, self.blinks.step(), self.mask,
-                                   self.exp_gain, self.pose_gain, self.lip_close) for d in deltas]
+        motions = []
+        for i, d in enumerate(deltas):
+            rot = None
+            if self.natural is not None:
+                emo_name, inten = self.timeline.at(self.frames_out + i)
+                rot, blink = self.natural.step(emo_name, inten)
+                if blink:
+                    self.blinks.trigger()
+            m = absolute_motion(self.avatar.x_s_info, self.source_deg, d, self.blinks.step(), self.mask,
+                                self.exp_gain, self.pose_gain, self.lip_close, rot)
+            if self.natural is not None:
+                m["lip_mix"] = float(self.natural.silent_weight)
+            motions.append(m)
         self.frames_out += len(motions)
         return motions
 
@@ -182,6 +220,8 @@ class EmoStreamBehaviour:
             self.feats = new if self.feats is None else np.concatenate([self.feats, new], 0)
 
     def push(self, audio: np.ndarray) -> list[dict]:
+        if self.natural is not None:
+            self.natural.push(audio)
         if self.wavlm is not None:
             self._add(self.wavlm.push(audio))
         else:
