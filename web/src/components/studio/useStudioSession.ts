@@ -15,6 +15,7 @@ import { useMicrophone } from "@/lib/audio/useMicrophone";
 import {
   engineBase,
   engineErrorMessage,
+  resolveLiveEngine,
   wsUrl,
   type ConnState,
   type LiveStats,
@@ -193,6 +194,8 @@ export function useStudioSession({ preparing }: { preparing: boolean }) {
   } | null>(null);
   const sourceRef = useRef<"mic" | "file">("mic");
   const [exportingMp4, setExportingMp4] = useState(false);
+  /** The engine for this take (deployed: the on-demand GPU worker), and whether it had to start. */
+  const liveRef = useRef<{ base: string; state: "idle" | "running" | null } | null>(null);
   /** Per-take measured series for Sessions and Analytics (this tab only). */
   const seriesRef = useRef({
     fps: [] as number[],
@@ -650,6 +653,9 @@ export function useStudioSession({ preparing }: { preparing: boolean }) {
     });
     sessionRef.current = session;
 
+    // Live sessions go to the engine the site reports; reading that never starts the GPU.
+    const live = await resolveLiveEngine(engineUrl);
+    liveRef.current = live;
     // "?video=jpeg" forces the picture-per-frame fallback, for comparisons.
     const forced = new URLSearchParams(window.location.search).get("video");
     const video = forced !== "jpeg" && (await h264Supported()) ? "h264" : "jpeg";
@@ -664,7 +670,7 @@ export function useStudioSession({ preparing }: { preparing: boolean }) {
         video,
         bitrateKbps: 900,
       },
-      wsUrl(engineUrl),
+      wsUrl(live.base),
     );
   }, [engineUrl, mic, finalize, startRecording, recordingUrl]);
 
@@ -857,7 +863,8 @@ export function useStudioSession({ preparing }: { preparing: boolean }) {
       form.append("size", "512");
       form.append("portrait_consent", "true");
       form.append("audio_consent", "true");
-      const r = await fetch(`${engineUrl}/api/export`, { method: "POST", body: form });
+      const live = liveRef.current ?? (await resolveLiveEngine(engineUrl));
+      const r = await fetch(`${live.base}/api/export`, { method: "POST", body: form });
       if (!r.ok) {
         const body = (await r.json().catch(() => null)) as {
           detail?: { code?: string; message?: string };
@@ -944,7 +951,9 @@ export function useStudioSession({ preparing }: { preparing: boolean }) {
         ? `Building your avatar from the portrait on the engine… ${startup.waitedS} s`
         : mic.state === "requesting"
           ? "Waiting for microphone permission…"
-          : `Connecting to the engine… ${startup.waitedS} s${startup.waitedS >= 8 ? ". After an idle period the GPU worker needs up to a minute to start." : ""}`;
+          : liveRef.current?.state === "idle"
+            ? `Starting a GPU worker for this session… ${startup.waitedS} s. When none is running this takes about a minute; it stops by itself a couple of minutes after your last take.`
+            : `Connecting to the engine… ${startup.waitedS} s${startup.waitedS >= 8 ? ". If the GPU worker had stopped, starting it takes about a minute." : ""}`;
 
   const baseCheck = canStartSession({ portrait, consent, voiceConsent, voiceSource, audioFile });
   const canStart = live

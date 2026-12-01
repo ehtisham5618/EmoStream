@@ -34,7 +34,11 @@ export function SessionPanel({ s }: { s: StudioSession }) {
       ok: engine.status === "online",
       label:
         engine.status === "online"
-          ? "Engine online"
+          ? (engine.info?.raw?.["engine"] as { state?: string } | undefined)?.state === "idle"
+            ? "Engine ready · GPU starts with your session"
+            : (engine.info?.raw?.["engine"] as { state?: string } | undefined)?.state === "running"
+              ? "Engine ready · GPU worker running"
+              : "Engine online"
           : engine.status === "checking"
             ? "Checking engine…"
             : "Engine not reachable",
