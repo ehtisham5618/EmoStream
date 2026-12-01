@@ -12,12 +12,13 @@ import time
 from pathlib import Path
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, JSONResponse, Response
-from fastapi.staticfiles import StaticFiles
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import Response
 
 from emostream.constants import EMOTIONS, FPS
 
 from ..services.live import encode_jpeg
+from .pages import frontend_build, mount_pages
 from ..streaming import protocol as P
 from ..streaming.video import ArrivalJitter, H264Encoder, SendPacer, h264_available
 
@@ -28,20 +29,20 @@ MAX_QUEUED_AUDIO_MESSAGES = 1500
 log = logging.getLogger("emostream.api")
 
 
-def frontend_build(static_dir: str | None) -> str | None:
-    """Identifier written by the frontend build (dist/build.json); None if not bundled."""
-    try:
-        return json.loads((Path(static_dir) / "build.json").read_text())["build"]
-    except Exception:  # noqa: BLE001
-        return None
 MAX_EXPORT_AUDIO_BYTES = 30 * 1024 * 1024
 
 
-def create_app(provider, static_dir: str | None = None, diagnostics_dir: str | None = None) -> FastAPI:
+def create_app(provider, static_dir: str | None = None, diagnostics_dir: str | None = None,
+               cors_origin_regex: str | None = None) -> FastAPI:
     """``static_dir``: the product UI (web/, a single-page app) served at "/".
-    ``diagnostics_dir``: optional test and diagnostics client (frontend/) served at "/diagnostics/"."""
-    app = FastAPI(title="EmoStream", version="0.3.0", docs_url="/api/docs", openapi_url="/api/openapi.json")
+    ``diagnostics_dir``: optional test and diagnostics client (frontend/) served at "/diagnostics/".
+    ``cors_origin_regex``: origins allowed to call /api/export from a page served elsewhere (the
+    deployed GPU engine runs apart from the CPU front end; WebSockets need no CORS)."""
+    app = FastAPI(title="EmoStream", version="0.4.0", docs_url="/api/docs", openapi_url="/api/openapi.json")
     build = frontend_build(static_dir)
+    if cors_origin_regex:
+        app.add_middleware(CORSMiddleware, allow_origin_regex=cors_origin_regex, allow_methods=["GET", "POST"],
+                           allow_headers=["*"], expose_headers=["X-EmoStream-Stats", "Content-Disposition"])
 
     @app.get("/api/health")
     def health():
@@ -283,52 +284,5 @@ def create_app(provider, static_dir: str | None = None, diagnostics_dir: str | N
             except Exception:  # noqa: BLE001
                 pass
 
-    # The page itself must never come from a cache: its script names change with every
-    # build, and a cached page keeps running an old client against a new server
-    # (that happened in the user's session of 16 Nov 2026, 21:49).
-    no_store = {"Cache-Control": "no-store, max-age=0"}
-
-    if diagnostics_dir and Path(diagnostics_dir).is_dir():
-        diag_index = Path(diagnostics_dir) / "index.html"
-
-        @app.api_route("/diagnostics", methods=["GET", "HEAD"], include_in_schema=False)
-        def diagnostics_redirect():
-            return Response(status_code=307, headers={"Location": "/diagnostics/"})
-
-        @app.api_route("/diagnostics/", methods=["GET", "HEAD"], include_in_schema=False)
-        def diagnostics_root():
-            return FileResponse(diag_index, headers=no_store)
-
-        @app.api_route("/diagnostics/index.html", methods=["GET", "HEAD"], include_in_schema=False)
-        def diagnostics_index():
-            return FileResponse(diag_index, headers=no_store)
-
-        app.mount("/diagnostics", StaticFiles(directory=diagnostics_dir, html=True), name="diagnostics")
-
-    if static_dir and Path(static_dir).is_dir():
-        root_dir = Path(static_dir).resolve()
-        index = root_dir / "index.html"
-
-        @app.api_route("/", methods=["GET", "HEAD"], include_in_schema=False)
-        def root():
-            return FileResponse(index, headers=no_store)
-
-        # Single-page app: a file that exists is served as is; any other path without a file
-        # extension (/app/studio, /research, …) gets the page, whose router shows the route.
-        @app.api_route("/{path:path}", methods=["GET", "HEAD"], include_in_schema=False)
-        def static_or_page(path: str):
-            if path.startswith(("api/", "ws/")):
-                raise HTTPException(404)
-            target = (root_dir / path).resolve()
-            if root_dir in target.parents and target.is_file():
-                fresh = target.name in ("index.html", "build.json")
-                return FileResponse(target, headers=no_store if fresh else None)
-            if Path(path).suffix:
-                raise HTTPException(404)
-            return FileResponse(index, headers=no_store)
-    else:
-        @app.get("/")
-        def root_missing():
-            return JSONResponse({"service": "EmoStream API", "docs": "/api/docs",
-                                 "note": "frontend build not bundled"})
+    mount_pages(app, static_dir, diagnostics_dir)
     return app

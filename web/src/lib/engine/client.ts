@@ -99,3 +99,27 @@ export function engineErrorMessage(message: string, code?: string): string {
       return message || "The engine returned an error.";
   }
 }
+
+/**
+ * Where live sessions (/ws/session) and MP4 exports (/api/export) go. The deployed site runs on a
+ * small CPU container and reports a separate, on-demand GPU engine as `engine_url`; a local
+ * backend serves everything itself (no `engine_url`). Reading /api/info never starts the GPU.
+ */
+export async function resolveLiveEngine(
+  siteBase: string,
+): Promise<{ base: string; state: "idle" | "running" | null }> {
+  try {
+    const r = await fetch(`${normaliseBase(siteBase)}/api/info`, { cache: "no-store" });
+    const info = (r.ok ? await r.json() : {}) as {
+      engine_url?: string | null;
+      engine?: { state?: string };
+    };
+    const state = info.engine?.state;
+    return {
+      base: normaliseBase(info.engine_url || siteBase),
+      state: state === "idle" || state === "running" ? state : null,
+    };
+  } catch {
+    return { base: normaliseBase(siteBase), state: null };
+  }
+}

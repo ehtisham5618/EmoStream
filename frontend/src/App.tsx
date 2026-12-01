@@ -48,6 +48,9 @@ export default function App() {
   const [monitor, setMonitor] = useState(false);
   const [net, setNet] = useState<{ pingMs: number | null; kbps: number } | null>(null);
   const voiceRef = useRef<SyncedVoice | null>(null);
+  // Deployed: live sessions and exports go to a separate on-demand GPU engine (/api/info
+  // "engine_url"); locally the page's own server is the engine.
+  const engineUrlRef = useRef<string>("");
   const monitorRef = useRef(false);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -68,6 +71,7 @@ export default function App() {
       .then((r) => (r.ok ? r.json() : null))
       .then((info) => {
         if (!info) return;
+        if (typeof info.engine_url === "string") engineUrlRef.current = info.engine_url.replace(/\/+$/, "");
         // A page left open (or cached) from an earlier deployment must not talk to a newer
         // server: reload once to pick up the current client.
         if (info.frontend_build && info.frontend_build !== __BUILD__) {
@@ -292,7 +296,9 @@ export default function App() {
       // "?video=jpeg" forces the old picture-per-frame transport, for comparisons.
       const forced = new URLSearchParams(location.search).get("video");
       const video = forced !== "jpeg" && (await h264Supported()) ? "h264" : "jpeg";
-      session.open(await portrait.arrayBuffer(), { sampleRate: SAMPLE_RATE, emotion, intensity, model, size: 512, video, bitrateKbps: 900 });
+      const engine = engineUrlRef.current;
+      session.open(await portrait.arrayBuffer(), { sampleRate: SAMPLE_RATE, emotion, intensity, model, size: 512, video, bitrateKbps: 900 },
+        engine ? engine.replace(/^http/, "ws") + "/ws/session" : undefined);
     } catch (e) {
       const denied = e instanceof DOMException && (e.name === "NotAllowedError" || e.name === "SecurityError");
       setError(denied ? "Microphone access was blocked. Allow it in the browser's site settings and start again."
@@ -343,7 +349,7 @@ export default function App() {
       form.append("model", model);
       form.append("portrait_consent", "true");
       form.append("audio_consent", "true");
-      const r = await fetch("/api/export", { method: "POST", body: form });
+      const r = await fetch(`${engineUrlRef.current}/api/export`, { method: "POST", body: form });
       if (!r.ok) {
         const body = await r.json().catch(() => null);
         throw new Error(body?.detail?.message ?? `Export failed (${r.status}).`);

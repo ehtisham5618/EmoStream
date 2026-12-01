@@ -368,3 +368,35 @@ def test_product_ui_and_diagnostics_client_are_served(tmp_path):
     assert c.get("/diagnostics/pcm-worklet.js").status_code == 200
     assert c.get("/diagnostics", follow_redirects=False).headers["location"] == "/diagnostics/"
     assert c.head("/app/studio").status_code == 200                 # proxies and link checkers use HEAD
+
+
+def test_cpu_front_end_serves_pages_and_info_without_an_engine(tmp_path):
+    """The deployed site runs on a CPU container; /api/info must answer without the GPU engine."""
+    from backend.api.web import create_web_app
+
+    web = tmp_path / "web"
+    web.mkdir()
+    (web / "index.html").write_text("<html>product</html>")
+    (web / "build.json").write_text('{"build": "b2"}')
+    calls = []
+
+    def status():
+        calls.append(1)
+        return {"state": "idle"}
+
+    c = TestClient(create_web_app(str(web), None, "https://engine.example", status, {"model": "ph_aug"}))
+    info = c.get("/api/info").json()
+    assert info["engine_url"] == "https://engine.example" and info["frontend_build"] == "b2"
+    assert info["engine"] == {"state": "idle"} and info["model"] == "ph_aug"
+    c.get("/api/info")
+    assert len(calls) == 1                                        # status is cached, not polled per request
+    assert "product" in c.get("/app/studio").text
+    assert c.get("/ws/session").status_code == 404                # live sessions are not served here
+
+
+def test_engine_allows_the_front_end_origin_for_export():
+    c = TestClient(create_app(FakeProvider(), cors_origin_regex=r"https://.*\.modal\.run"))
+    r = c.options("/api/export", headers={"Origin": "https://a--b-web.modal.run", "Access-Control-Request-Method": "POST"})
+    assert r.headers.get("access-control-allow-origin") == "https://a--b-web.modal.run"
+    r = c.options("/api/export", headers={"Origin": "https://evil.example", "Access-Control-Request-Method": "POST"})
+    assert "access-control-allow-origin" not in r.headers
