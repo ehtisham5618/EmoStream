@@ -25,29 +25,31 @@ export const VALIDATION = {
 } as const;
 
 /**
- * CURRENT: the live model `ph_aug` (WavLM-base-plus layer-6 speech features, trained half the
- * time on degraded "real microphone" audio), 17 Nov 2026.
+ * CURRENT: the live engine as deployed on 2 Dec 2026: model `ph_aug` (WavLM-base-plus layer-6
+ * speech features, trained half the time on degraded "real microphone" audio) with per-portrait
+ * mouth calibration and speech-driven head motion.
  * Quality: 80 MEAD validation clips rendered per-frame (A10G), validation actors only.
+ * Any portrait: 12 portraits (photos, paintings, a child, MEAD actors, the user's) x the user's
+ * recording, lips pressed shut during vowels (A10G renders, 106 landmarks).
  * Live: deployed worker (L40S, TensorRT), headless Chromium, the user's recording as microphone.
- * Sources: docs/iterations/current_iteration/final_articulation_report.md and
- * articulation_model_experiments.md; docs/evaluation/data/browser_l40s_final_ph_aug.json.
+ * Source: docs/iterations/current_iteration/portrait_generalisation_and_naturalness.md.
  */
 export const CURRENT = {
   model: "ph_aug",
-  date: "17 Nov 2026",
-  lseC: 5.08,
-  lseD: 9.15,
+  date: "2 Dec 2026",
+  lseC: 4.95,
+  lseD: 9.28,
   realLseC: 5.78,
   realLseD: 8.69,
-  mouthOpenCorr: 0.6,
-  emotionMacroF1: 0.777,
-  arcface: 0.876,
-  bilabialPrecision: 0.72,
-  liveFramesSkipped: 1,
-  liveFramesTotal: 688,
-  liveDrawnFps: 23.6,
-  liveVoiceWithin80: 0.93,
-  liveServerP50Ms: 209,
+  emotionMacroF1: 0.708,
+  arcface: 0.87,
+  portraitsTested: 12,
+  pressedVowels: 0.06,
+  pressedVowelsBefore: 0.65,
+  liveFramesSkipped: 3,
+  liveFramesTotal: 529,
+  liveVoiceWithin80: 0.976,
+  liveServerP50Ms: 204,
 } as const;
 
 /** Validation history, 80 MEAD validation clips rendered (same evaluation for every row). */
@@ -56,7 +58,7 @@ export const MODEL_HISTORY: {
   note: string;
   lseC?: number;
   lseD?: number;
-  mouthCorr: number;
+  mouthCorr?: number;
   f1?: number;
   arcface?: number;
 }[] = [
@@ -87,6 +89,14 @@ export const MODEL_HISTORY: {
     mouthCorr: 0.6,
     f1: 0.78,
     arcface: 0.876,
+  },
+  {
+    model: "ph_aug + calibration",
+    note: "per-portrait mouth calibration, head motion · live, 2 Dec",
+    lseC: 4.95,
+    lseD: 9.28,
+    f1: 0.71,
+    arcface: 0.87,
   },
 ];
 

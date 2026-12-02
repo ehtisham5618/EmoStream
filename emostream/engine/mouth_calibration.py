@@ -33,8 +33,10 @@ GAIN_RANGE = (0.5, 1.6)
 # The speaking rest must stay moderately open: a relaxed mouth held open with the teeth showing
 # reads as a smile (MEAD evaluation, 2 Dec 2026: rest up to 0.31 turned neutral speech into
 # "happy", emotion F1 0.777 -> 0.669). Above the cap, the gain is lowered instead, so /p b m/
-# still just closes (softer closures) rather than pressing.
-REST_RANGE = (0.08, 0.15)
+# still just closes (softer closures) rather than pressing. Cap sweep (12 portraits / 80 MEAD
+# clips): 0.12 -> 26 % pressed vowels, F1 0.720; 0.15 -> 16 %, 0.720; 0.18 -> 7 %, 0.708;
+# 0.21 -> 6 %, 0.708; none -> 5 %, 0.669.
+REST_RANGE = (0.08, 0.21)
 
 
 def calibrate_mouth(rt, avatar, x_s_kp: np.ndarray, probes: dict, target_bilabial: float | None = None,

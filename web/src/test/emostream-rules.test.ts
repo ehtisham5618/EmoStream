@@ -86,14 +86,17 @@ describe("validated figures", () => {
   it("historical engine figures name the model and date they come from", () => {
     expect(VALIDATION).toMatchObject({ model: "reg", date: "15 Nov 2026" });
   });
-  it("live-model figures match the 17 Nov articulation report", () => {
+  it("live-engine figures match the 2 Dec 2026 report", () => {
     expect(CURRENT).toMatchObject({
       model: "ph_aug",
-      lseC: 5.08,
-      lseD: 9.15,
-      emotionMacroF1: 0.777,
-      arcface: 0.876,
+      date: "2 Dec 2026",
+      lseC: 4.95,
+      lseD: 9.28,
+      emotionMacroF1: 0.708,
+      arcface: 0.87,
+      pressedVowels: 0.06,
     });
+    expect(CURRENT.emotionMacroF1).toBeGreaterThanOrEqual(0.7);
   });
 });
 

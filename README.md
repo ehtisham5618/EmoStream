@@ -27,7 +27,7 @@ Details: [`docs/architecture/emostream_architecture.md`](docs/architecture/emost
 
 Two rounds of work so far. Numbers are on **validation actors** (unseen in training); the six test actors have not been touched.
 
-**Latest (2 Dec 2026):** works on any portrait (per-portrait mouth calibration: lips pressed during vowels 65 % → 5 % across 12 portraits), natural speech-driven head motion, and an on-demand GPU (browsing the site costs only a small CPU container) — [`portrait_generalisation_and_naturalness.md`](docs/iterations/current_iteration/portrait_generalisation_and_naturalness.md).
+**Latest (2 Dec 2026):** works on any portrait (per-portrait mouth calibration: lips pressed during vowels 65 % → 6 % across 12 portraits; emotion F1 0.708, ArcFace 0.870 on MEAD validation), natural speech-driven head motion, and an on-demand GPU (browsing the site costs only a small CPU container) — [`portrait_generalisation_and_naturalness.md`](docs/iterations/current_iteration/portrait_generalisation_and_naturalness.md).
 
 **17 Nov 2026:** live model `ph_aug` (WavLM speech features, trained half the time on degraded microphone-like audio; [`final_articulation_report.md`](docs/iterations/current_iteration/final_articulation_report.md)), and the product UI from the Lovable design (`web/`) connected to the real engine ([`lovable_ui_integration_report.md`](docs/integration/lovable_ui_integration_report.md)).
 

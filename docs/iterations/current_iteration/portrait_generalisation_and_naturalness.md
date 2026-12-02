@@ -61,15 +61,17 @@ Method:
 3. A relaxed silent rest mouth (ratio 0.06) is calibrated too. In pauses of at least 280 ms the engine cross-fades to it, and it reopens about 80 ms before speech resumes.
 4. Cost: about 1.4 s once per session.
 
-**Results** (12 portraits; "pressed" = inner-lip gap < 0.03 at a vowel):
+**Final setting.** The speaking rest is capped at lip ratio 0.21, with the gain lowered instead when the cap binds; the reason is in "Emotion" below.
 
-| Voice | Lips pressed during vowels | Mouth error vs real speakers (mean / worst portrait) | Open vowel − /p b m/ (real 0.131) |
-|---|---|---|---|
-| User (male) | 65 % → **5 %** | 0.136 / 0.165 → **0.064 / 0.112** | 0.034 → 0.072 |
-| W026 (female) | 75 % → **2 %** | 0.140 / 0.161 → **0.070 / 0.115** | 0.001 → **0.128** |
-| M024 (male) | 69 % → **13 %** | 0.134 / 0.158 → **0.078 / 0.103** | 0.011 → **0.132** |
+**Results with the final setting** (12 portraits; "pressed" = inner-lip gap < 0.03 at a vowel):
 
-The face from the user's failing export: 96 % → 17 % pressed vowels on the user's voice.
+| Voice | Lips pressed during vowels | Mouth error vs real speakers (mean / worst portrait) |
+|---|---|---|
+| User (male, 26 s) | 65 % → **6 %** | 0.136 / 0.165 → **0.069 / 0.115** |
+| W026 (female, 8 s) | 75 % → **2 %** | 0.140 / 0.161 → **0.075 / 0.117** |
+| M024 (male, 8 s) | 69 % → **11 %** | 0.134 / 0.158 → **0.071 / 0.113** |
+
+The open-vowel minus /p b m/ contrast (real 0.131) rose from 0.034 to 0.069 on the user's voice and from 0.001 to 0.122 on W026. On M024 it reads 0.010: the 8 s clip has very few open vowels, so this single figure is noisy.
 
 Variants tried on the way, all measured on the user's voice:
 
@@ -115,18 +117,50 @@ Mouth measurements were unaffected (user voice: 5 % pressed vowels, error 0.064)
 
 ## Live (deployed L40S, headless Chromium)
 
-Browser test with the user's recording as microphone (`studio_e2e.py`): 18/18 microphone checks and 9/9 audio-file checks.
+Browser test with the user's recording as microphone (`studio_e2e.py`), final deployment: 18/18 checks on each of three portraits, plus 9/9 audio-file checks.
 
 | Portrait | Server latency p50 / p95 | Frames skipped | Voice and lips within 80 ms |
 |---|---|---|---|
-| User's | 205 / 304 ms | 3 / 524 | **97.9 %** |
-| Man from the failing export | 204 / 267 ms | 3 / 529 | **97.6 %** |
+| User's | 206 / 325 ms | 3 / 526 | 95.3 % |
+| Man from the failing export | 210 / 292 ms | 3 / 528 | 96.1 % |
+| Closed mouth with moustache (LivePortrait s12) | 204 / 239 ms | 3 / 531 | 99.4 % |
+
+Startup: about 28 s on a cold GPU; 3.9–4.7 s warm, of which about 1.4 s is the mouth calibration.
 
 The engine reports the calibration in `ready.session.portrait` (`mouth_calibrated`, `rest_ratio`, `articulation_gain`).
 
-## Standard quality measures
+## Emotion: why the speaking rest is capped
 
-80 MEAD validation clips, same settings as the 17 Nov `ph_aug` evaluation: see the addendum at the end. It is filled in from `evaluate.py` once that run completes.
+The standard evaluation (80 MEAD validation clips, per-frame streaming, emotion strength 1.5, A10G; `modal/apps/evaluate.py`) found that uncapped calibration lowered emotion macro-F1 from 0.777 to 0.661. Neutral speech was read as happy (8 of 16 clips) or angry (4): a speaking rest held open up to lip ratio 0.31, with teeth showing, reads as a smile.
+
+Each change was measured on its own, then the cap was swept:
+
+| Configuration | Emotion F1 | Neutral F1 | ArcFace | Pressed vowels (12 portraits) |
+|---|---|---|---|---|
+| 17 Nov `ph_aug` | 0.777 | — | 0.876 | 65 % |
+| + head motion only | 0.823 | 0.72 | 0.874 | — |
+| + mouth calibration only | 0.669 | 0.22 | 0.866 | — |
+| both, no cap | 0.661 | 0.22 | 0.866 | 5 % |
+| both, cap 0.12 | 0.720 | 0.40 | 0.881 | 26 % |
+| both, cap 0.15 | 0.720 | 0.40 | 0.876 | 16 % |
+| both, cap 0.18 | 0.708 | 0.40 | 0.871 | 7 % |
+| **both, cap 0.21 (deployed)** | **0.708** | 0.40 | **0.870** | **6 %** |
+
+Cap 0.21 is the most open rest that meets the target (F1 ≥ 0.70). For reference, real MEAD video measured with the same classifier scores 0.73.
+
+The 0.823 of "head motion only" comes with the old closed mouth, which is what pressed the lips on other portraits; the classifier rewards a closed mouth for "neutral". Lowering the /p b m/ target instead (0.01) did not help emotion (F1 0.673) and brought back pressing (14 %).
+
+## Standard quality measures (deployed configuration)
+
+80 MEAD validation clips, same settings as the 17 Nov evaluation, validation actors only:
+
+| Measure | 17 Nov `ph_aug` | 2 Dec (deployed) | Real video |
+|---|---|---|---|
+| SyncNet LSE-C / LSE-D (42 scorable clips) | 5.08 / 9.15 | 4.95 / 9.28 | 5.78 / 8.69 |
+| Emotion macro-F1 (target ≥ 0.70) | 0.777 | 0.708 | 0.73 |
+| ArcFace identity (target ≥ 0.80) | 0.876 | 0.870 | 0.754 |
+
+The SyncNet difference (−0.13) is within the measurement's noise: the clip standard deviation is about 1.09, so the standard error of the mean is about 0.17. On these MEAD clips SyncNet is unchanged within error; it was not measured on the other portraits. The emotion figure is lower than on 17 Nov, for the reason above, and still meets the target.
 
 ## Not done / limits
 
@@ -136,6 +170,15 @@ The engine reports the calibration in `ready.session.portrait` (`mouth_calibrate
 - Teeth are visible more often than in real speech on some faces (the renderer's teeth are generated, not the photo's).
 - Head motion is rule-based, driven by loudness; it does not know about meaning or questions.
 
+## Demonstration videos (local, `outputs/demo_dec2/`, not committed)
+
+Before and after, side by side, with the user's voice: `1_closed_mouth_photo_before_after.mp4`, `2_moustache_portrait_before_after.mp4`, `3_user_portrait_before_after.mp4`. These were rendered before the rest cap; the deployed setting is very slightly less open.
+
 ## Cost
 
-About $9 in `abdulmat40`, estimated from GPU minutes: renders and landmarks for 17 portrait-evaluation runs, probes, the MEAD evaluation, deployments and live tests.
+About $16 in `abdulmat40`, estimated from GPU minutes:
+
+- about 25 portrait-evaluation runs (renders and landmarks);
+- mouth probes;
+- 9 MEAD evaluations;
+- deployments and live tests.

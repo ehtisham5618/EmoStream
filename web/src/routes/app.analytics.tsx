@@ -227,14 +227,14 @@ function Recorded() {
               note={`SyncNet LSE-C · real ${CURRENT.realLseC}`}
             />
             <MetricTile
-              k="Mouth opening"
-              v={CURRENT.mouthOpenCorr.toFixed(3)}
-              note="correlation with real"
+              k="Any portrait"
+              v={`${Math.round(CURRENT.pressedVowels * 100)}%`}
+              note={`vowels with lips pressed · ${CURRENT.portraitsTested} portraits (was ${Math.round(CURRENT.pressedVowelsBefore * 100)}%)`}
             />
             <MetricTile
-              k="/p b m/ closure"
-              v={CURRENT.bilabialPrecision.toFixed(2)}
-              note="strict precision"
+              k="Voice ↔ lips"
+              v={`${(CURRENT.liveVoiceWithin80 * 100).toFixed(1)}%`}
+              note="frames within 80 ms · live L40S"
             />
             <MetricTile k="Boundary jerk" missing note="not measured for this model" />
           </dl>
@@ -481,7 +481,7 @@ function ModelHistory() {
                   ? `${m.lseC.toFixed(2)} / ${m.lseD.toFixed(2)}`
                   : null,
               )}
-              {cell(m.mouthCorr.toFixed(3))}
+              {cell(m.mouthCorr !== undefined ? m.mouthCorr.toFixed(3) : null)}
               {cell(m.f1 !== undefined ? m.f1.toFixed(2) : null)}
               {cell(m.arcface !== undefined ? m.arcface.toFixed(3) : null)}
             </tr>
