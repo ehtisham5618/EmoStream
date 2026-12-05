@@ -1,0 +1,14 @@
+# CPU-only dependencies for the unit tests in tests/ (no GPU, no Modal, no model weights).
+# torch is installed separately from the CPU wheel index in .github/workflows/ci.yml.
+numpy
+scipy
+pillow
+fastapi
+httpx
+python-multipart
+soundfile
+av
+imageio
+opencv-python-headless
+transformers
+pytest
