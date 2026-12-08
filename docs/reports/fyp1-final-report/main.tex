@@ -1,0 +1,101 @@
+\documentclass[openany]{fast-nuces-bs}
+
+\usepackage{longtable,booktabs,array}
+\setcitestyle{numbers}
+\usepackage{mathptmx}% Times Roman font
+\usepackage[T1]{fontenc}
+\usepackage{sectsty}
+\usepackage{titlesec}
+\usepackage{float}
+\usepackage{url}
+\usepackage{needspace}
+\graphicspath{{figures/}{diagrams/}{./}}
+
+% Thesis information
+\department{FAST School of Computing}
+\faculty{Computer Science}
+\degreeyear{2026}
+\degreemonth{December}
+\degreename{Computer Science}
+\campuscity{Islamabad}
+\authorone{Abdul Mateen}{23I-2511}
+\authortwo{M. Nade Ali}{23I-0116}
+\authorthree{Ehtisham Abid}{23I-0091}
+\supervisor{Ms. Umarah Qaseem}
+\sessionduration{2023-2027}
+\deanname{}
+\directorname{}
+\hodname{}
+\fypcoordinatorname{}
+\title{EmoStream: Resource-Efficient\\[0.12cm] Real-Time Emotion-Controllable\\[0.12cm] Audio-Driven Portrait Animation}
+\newcommand{\projecttitle}{EmoStream: Resource-Efficient Real-Time\\Emotion-Controllable Audio-Driven\\Portrait Animation}
+\newcommand{\studentone}{Abdul Mateen (23I-2511)}
+\newcommand{\studenttwo}{M. Nade Ali (23I-0116)}
+\newcommand{\studentthree}{Ehtisham Abid (23I-0091)}
+
+% Column helpers for tables
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+% A design diagram: included when the rendered image exists, otherwise a
+% clearly marked placeholder of the same size.
+% \diagramfig{file}{width}{caption}{label}
+\newcommand{\diagramfig}[4]{%
+\begin{figure}[H]\centering
+\IfFileExists{diagrams/#1.png}{%
+\includegraphics[width=#2,height=0.80\textheight,keepaspectratio]{diagrams/#1.png}}{%
+\fbox{\parbox[c][5cm][c]{0.9\textwidth}{\centering\small Diagram to be inserted: \texttt{\detokenize{#1}}}}}
+\caption{#3}\label{#4}
+\end{figure}}
+
+\let\cleardoublepage\clearpage
+\makeatletter
+\@openrightfalse
+\makeatother
+\begin{document}
+
+\renewcommand{\thepage}{\roman{page}}
+\setcounter{page}{1}
+\let\reportclearpage\clearpage
+\let\reportcleardoublepage\cleardoublepage
+\let\clearpage\relax
+\let\cleardoublepage\relax
+\tableofcontents
+\let\clearpage\reportclearpage
+\let\cleardoublepage\reportcleardoublepage
+\listoffigures
+\listoftables
+\input{chapters/01_students_submission}
+\input{chapters/02_anti_plagiarism}
+\input{chapters/03_authors_declaration}
+\input{chapters/04_abstract}
+\input{chapters/05_acknowledgments}
+\input{chapters/06_executive_summary}
+\input{chapters/07_abbreviations}
+
+\clearpage
+\pagenumbering{arabic}
+\input{chapters/chapter1_introduction}
+\input{chapters/chapter2_research}
+\input{chapters/chapter3_iteration_plan}
+\input{chapters/chapter4_requirements}
+\input{chapters/chapter5_design}
+\input{chapters/chapter6_iteration1}
+\input{chapters/chapter7_iteration2}
+\input{chapters/chapter8_live_system}
+\input{chapters/chapter9_testing}
+\input{chapters/chapter10_management}
+\input{chapters/chapter11_fyp2_plan}
+\input{chapters/conclusion}
+
+\appendix
+\input{chapters/appendix_form10}
+\input{chapters/appendix_form13}
+\input{chapters/appendix_requirements}
+\input{chapters/appendix_test_cases}
+\input{chapters/appendix_setup_manual}
+\input{chapters/appendix_user_manual}
+\input{chapters/appendix_meetings}
+
+\bibliographystyle{IEEEtran}
+\bibliography{references/references}
+\end{document}

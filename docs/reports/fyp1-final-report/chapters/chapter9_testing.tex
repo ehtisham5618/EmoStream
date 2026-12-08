@@ -1,0 +1,176 @@
+\chapter{Testing and Validation}\label{ch:testing}
+
+\section{Testing Strategy}\label{sec:9.1}
+The supervisor asked for initial testing of every implemented feature together with the completed parts of the product. Testing therefore runs at five levels, from single functions up to the deployed product in a real browser, and every feature in the traceability table (Section~\ref{sec:4.7}) has at least one test. Model quality is measured separately, on rendered video of the four validation actors. The six test actors are never loaded during development; they are kept for one final evaluation in FYP-2.
+
+\needspace{8\baselineskip}
+\section{Test Levels and Techniques}\label{sec:9.2}
+{\footnotesize\setlength{\parskip}{0pt}
+\begin{longtable}{@{}L{0.17\textwidth}@{\hspace{6pt}}L{0.30\textwidth}@{\hspace{6pt}}L{0.22\textwidth}@{\hspace{6pt}}L{0.23\textwidth}@{}}
+\caption{Test levels}\label{tab:9-levels}\\
+\toprule
+Level & What it checks & Tool and location & Size\\
+\midrule
+\endfirsthead
+\toprule
+Level & What it checks & Tool and location & Size\\
+\midrule
+\endhead
+Unit and component (Python) & Clock and chunker, speech features, behaviour model, emotion timeline and gate, mouth calibration, natural motion, safety, telemetry, video transport, WebSocket protocol and API & pytest, \path{tests/}, CPU only & 112 test cases in 9 files\\
+Unit (clients) & Engine client protocol and player; product rules (consents, start message, intensity range, error messages, voice-to-lips offset, figures match their reports) & Vitest, \path{frontend/}, \path{web/} & 11 and 22 tests (17 Nov record)\\
+Static checks & Type safety and lint of both clients & \texttt{tsc --noEmit}, ESLint & 0 type errors (17 Nov record)\\
+System, in the browser & The real Studio page in headless Chromium against a local stand-in or the deployed engine, with a recording as the microphone & \path{evaluation/benchmarks/studio_e2e.py} & 18 checks (microphone) and 9 checks (audio file)\\
+Performance & FPS, latency percentiles, peak GPU memory, per-stage time, with audio at microphone pace & \path{modal/apps/live_bench.py} & 60 s and 300 s runs on L40S and A10G\\
+Model quality & SyncNet, emotion classifier, ArcFace, mouth and jaw landmarks, phoneme-level lip gaps, boundary jerk on rendered validation video & \path{modal/apps/evaluate.py}, \path{evaluation/benchmarks/} & 80 clips per configuration; 12 portraits by 3 voices\\
+\bottomrule
+\end{longtable}
+}
+
+The techniques used are equivalence checks (chunked output against whole-sequence output for every chunk size), boundary values (intensity 0 and 1, empty and very short audio, portraits with open and closed mouths), negative tests (missing consent, wrong message order, a second session, an out-of-date page), fault injection (an engine fault, statistics before the first frame), link emulation (bandwidth limits and stalls through \path{throttle_proxy.py}), and paired comparison with bootstrap intervals for model changes.
+
+\section{Test Cases}\label{sec:9.3}
+Appendix~\ref{app:tests} lists 32 test cases, each with its input, expected result and actual result. Table~\ref{tab:9-summary} groups them by feature.
+
+{\footnotesize\setlength{\parskip}{0pt}
+\begin{longtable}{@{}L{0.28\textwidth}@{\hspace{8pt}}L{0.16\textwidth}@{\hspace{8pt}}L{0.46\textwidth}@{}}
+\caption{Test cases by feature}\label{tab:9-summary}\\
+\toprule
+Feature & Test cases & Outcome\\
+\midrule
+\endfirsthead
+\toprule
+Feature & Test cases & Outcome\\
+\midrule
+\endhead
+Behaviour model and streaming & T-01 to T-06 & All passed in the 17 Nov record\\
+Emotion control & T-03, T-07, T-08, T-12 & Passed\\
+Safety (consent, watermark) & T-09, T-10 & Passed\\
+Live session server & T-11 to T-16, T-22 & Passed\\
+Video transport & T-17, T-18 & Passed in the 17 Nov record; skipped locally (no libx264)\\
+Mouth calibration and natural motion & T-19, T-20 & Passed locally\\
+Deployment & T-21, T-31 & Passed\\
+Model quality & T-23 to T-27, T-29 & Measured; see Chapters~\ref{ch:it1} and~\ref{ch:it2}\\
+Performance and stability & T-28 & 25 FPS, 7,500 of 7,500 frames on L40S\\
+Product in the browser & T-30, T-32 & 18/18 on three portraits; 9/9 audio file\\
+\bottomrule
+\end{longtable}
+}
+
+\section{Test Results}\label{sec:9.4}
+The integration record of 17 November reports 100 passing Python tests, 22 web tests and 11 diagnostics-client tests, with no type errors. Tests for mouth calibration and natural motion were added on 2 December, which brought the Python suite to 112 test cases.
+
+On 5 December the Python suite was run again on a Windows laptop with a general Anaconda environment and no GPU: 93 passed, 3 were skipped, 1 failed and 15 could not start. The 3 skipped tests are H.264 tests that need PyAV built with libx264. The failure and the 15 errors (all speech-feature tests) come from the same import error: the installed SciPy was built for NumPy 1 but the environment has NumPy 2, so \texttt{scipy.sparse} fails to load before any EmoStream code runs. This is a problem with that machine's environment, not with the code. The CI workflow (Section~\ref{sec:cicd}) installs a consistent set of dependencies, and on its clean runner the whole Python suite passed with no failures. In that run, all tests of the behaviour model, emotion timeline, transition gate, safety, mouth calibration, natural motion and session server passed.
+
+On 2 December the end-to-end browser check against the deployed L40S passed 18 of 18 checks on each of three portraits, and 9 of 9 checks in audio-file mode (Table~\ref{tab:8-browser}). In the 17 November record, the first run after a fresh deployment failed two checks (first frame after 9.8 s and no emotion acknowledgement), because the first session on a new container was slow; the later runs on the same container passed. Slow first sessions on a fresh container are recorded as a known limitation.
+
+\section{Acceptance Testing / Validation}\label{sec:9.5}
+Table~\ref{tab:4-4.6-1} in Chapter~\ref{ch:req} gives the status of the 14 acceptance criteria. Ten are met. AC-6 and AC-9 are only partly met, because the RTX 4050 and the five-minute identity drift have not been measured. The model-quality results are validation results: they were used to choose models and settings, so they are not an unbiased estimate of how the system performs on new people. That estimate will come from the test actors in FYP-2.
+
+\needspace{8\baselineskip}
+\section{Edge and Failure Cases}\label{sec:9.6}
+{\footnotesize\setlength{\parskip}{0pt}
+\begin{longtable}{@{}L{0.34\textwidth}@{\hspace{8pt}}L{0.40\textwidth}@{\hspace{8pt}}L{0.16\textwidth}@{}}
+\caption{Edge and failure cases}\label{tab:9-edge}\\
+\toprule
+Case & Expected behaviour & Evidence\\
+\midrule
+\endfirsthead
+\toprule
+Case & Expected behaviour & Evidence\\
+\midrule
+\endhead
+No consent for portrait or voice & Session and export refused before any engine work & T-09\\
+File that is not an image; audio before the portrait & Refused with an error message & T-22\\
+Malformed \texttt{start} or video options & Refused before any engine work & T-09, T-17\\
+Unknown emotion or intensity outside 0 to 1 & Message rejected & T-07\\
+Two emotion changes inside one fade & New fade starts from the current blend & T-08\\
+Intensity 0 or neutral class & Output equals the articulation branch exactly & T-03\\
+Second user while a session runs & Refused; slot freed on stop & T-13\\
+Statistics requested before the first frame & No crash & T-14\\
+Engine fault mid-session & Reported to the client as an error, slot freed & T-14\\
+Audio arriving faster than processing & Queue bounded & T-15\\
+Client falling behind on a slow link & Bitrate lowered, frames skipped, then recovery & T-18\\
+Page from an older build & Told to reload & T-16\\
+Very short or chunked-oddly audio (137 samples) & Same features as offline processing & T-06\\
+End of stream mid-frame & Every frame emitted exactly once & T-11\\
+Portrait with an open mouth & Lips closed before animating; user told & T-29\\
+Child's face and paintings & Animated without pressed lips & T-29\\
+Silence and pauses of 280 ms or more & Mouth relaxes, reopens 80 ms before speech & T-20\\
+Browsing without a session & No GPU started & T-21, T-31\\
+\bottomrule
+\end{longtable}
+}
+
+\section{Defects and Corrective Actions}\label{sec:9.7}
+Table~\ref{tab:9-defects} lists the defects found by testing and by real use during FYP-1, with the fix for each one and the test that now guards against it.
+
+{\footnotesize\setlength{\parskip}{0pt}
+\begin{longtable}{@{}L{0.06\textwidth}@{\hspace{6pt}}L{0.33\textwidth}@{\hspace{6pt}}L{0.17\textwidth}@{\hspace{6pt}}L{0.36\textwidth}@{}}
+\caption{Defects and corrective actions}\label{tab:9-defects}\\
+\toprule
+ID & Defect & Found by & Corrective action\\
+\midrule
+\endfirsthead
+\toprule
+ID & Defect & Found by & Corrective action\\
+\midrule
+\endhead
+D-01 & The server crashed when statistics were requested before a fresh worker produced its first frame & Team member's browser session & Statistics with zero frames handled; warm-up session, progress messages and error reports added; tests T-14\\
+D-02 & A cached old page played the live voice against a face 1.1 s behind & Session diagnostics file & Page not cached; out-of-date pages refused with a reload message; T-16\\
+D-03 & JPEG frames over one connection arrived in bursts; face up to 6.8 s behind & Session diagnostics file & H.264 with pacing, jitter buffer; T-17, T-18\\
+D-04 & Recordings paired the live microphone with the delayed picture & Session recordings & Voice replayed on the picture's timeline (\texttt{SyncedVoice})\\
+D-05 & Chrome's recorder lost 0.5--0.7 s of audio at every pause & Browser measurement & Canvas repainted while a frame is held; inaudible tone keeps the audio track running\\
+D-06 & Emotion changes landed early when audio was waiting in the queue & Transport analysis & Changes applied in order with the audio queue; T-12\\
+D-07 & Server skipped 4\% of frames when microphone audio arrived in bursts & Session diagnostics & Catch-up threshold raised from 450 ms to 700 ms, later 1 s\\
+D-08 & A fallback A100 GPU was too slow, 16\% of frames skipped & Worker log & L40S only; batched speech features; encoding in parallel with compute\\
+D-09 & The lip-closing step over-closed open-mouthed portraits; vowels opened to 20--25\% of a real speaker & Team member's portrait and recording & Wide-open mouths closed only to a relaxed ratio of 0.15\\
+D-10 & Lips pressed through vowels on most other portraits (65\% of vowels) & Team testing; portrait evaluation & Per-portrait mouth calibration; T-19, T-29\\
+D-11 & An open browser tab kept the GPU worker running & Team testing; billing & CPU front end and on-demand engine; T-21, T-31\\
+D-12 & Uncapped calibration lowered emotion F1 to 0.661 (neutral read as happy) & Standard evaluation & Speaking rest capped at 0.21 (Table~\ref{tab:7-cap})\\
+D-13 & Git Bash rewrote \texttt{/diagnostics/} into a Windows path in the build, so the diagnostics page loaded no script & First deployment & Fixed and guarded in the build script and the route checks\\
+D-14 & Ditto's own online loop did not render the last 54 frames (2.2 s) of speech & Pretrained candidate run & EmoStream engine flushes the end of the stream explicitly; T-11\\
+D-15 & For 13 MEAD actors, audio and video files are numbered differently & Feature alignment analysis & Content-verified audio map used for all WavLM features\\
+\bottomrule
+\end{longtable}
+}
+
+\section{Continuous Integration and Delivery}\label{sec:cicd}
+Two GitHub Actions workflows are in \path{.github/workflows/} (commit \texttt{9fc509e}, 5 December 2026). Neither of them uses secrets, Modal or a GPU. Table~\ref{tab:9-cicd} describes them, and Table~\ref{tab:9-cicd-runs} gives their first runs.
+
+{\footnotesize\setlength{\parskip}{0pt}
+\begin{longtable}{@{}L{0.13\textwidth}@{\hspace{8pt}}L{0.22\textwidth}@{\hspace{8pt}}L{0.57\textwidth}@{}}
+\caption{GitHub Actions workflows}\label{tab:9-cicd}\\
+\toprule
+Workflow & Trigger & What it does\\
+\midrule
+\endfirsthead
+\toprule
+Workflow & Trigger & What it does\\
+\midrule
+\endhead
+CI (\texttt{ci.yml}) & Every push and pull request; manual run & Python job on Ubuntu 24.04 with Python 3.11: installs ffmpeg, CPU-only PyTorch and the pinned test dependencies (\path{requirements-ci.txt}), and runs the pytest suite. Diagnostics-client job and product-interface job with Node 22: install from the lockfile, type check, lint (product interface) and run the Vitest suites. Any failure fails the run.\\
+CD (\texttt{cd.yml}) & Push to \texttt{master} or an \texttt{iteration/} branch, a version tag, or manual & Builds both clients with one build identifier (the commit hash), refuses the build if it contains environment files, checkpoints or model engines, and uploads the build as an artifact kept for 30 days. It does not deploy; deployment to Modal stays a manual step because it needs the team's Modal credentials.\\
+\bottomrule
+\end{longtable}
+}
+
+The workflows ran on 5 December 2026 on commit \texttt{9fc509e} of the default branch, and every job passed. The CD run uploaded the built clients as an artifact of 475 KB.
+
+{\footnotesize\setlength{\parskip}{0pt}
+\begin{longtable}{@{}L{0.12\textwidth}@{\hspace{8pt}}L{0.42\textwidth}@{\hspace{8pt}}L{0.38\textwidth}@{}}
+\caption{CI/CD runs on commit \texttt{9fc509e} (5 December 2026)}\label{tab:9-cicd-runs}\\
+\toprule
+Workflow & Job & Result\\
+\midrule
+\endfirsthead
+\toprule
+Workflow & Job & Result\\
+\midrule
+\endhead
+CI & Python unit tests (CPU) & Passed (pytest, no failures)\\
+CI & Diagnostics client (\path{frontend/}) & Passed (type check, Vitest)\\
+CI & Product UI (\path{web/}) & Passed (lint, type check, Vitest)\\
+CD & Build \path{web/} and \path{frontend/} (shared build id) & Passed; secrets and model check clean; artifact uploaded\\
+\bottomrule
+\end{longtable}
+}

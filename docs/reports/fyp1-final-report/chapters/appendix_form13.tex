@@ -1,0 +1,42 @@
+\chapter{Form 13: External Tool, API and GenAI Disclosure}\label{app:form13}
+
+The categories follow the handbook. Support means the tool does not touch the claimed contribution. Core-assist means it contributes to a part of the system relevant to the complex computing problem, and its use is justified, validated and replaceable. Core-replacement means it supplies the contribution itself; this category is not used. The project's own contribution is the causal behaviour model with separate articulation and emotion branches and its lip gate, its training and evaluation on an actor-disjoint split, and the live engine around it (emotion timeline, mouth calibration, natural motion, streaming transport).
+
+{\scriptsize\setlength{\parskip}{0pt}\setlength{\tabcolsep}{3pt}
+\begin{longtable}{@{}L{0.15\textwidth}L{0.17\textwidth}L{0.09\textwidth}L{0.27\textwidth}L{0.25\textwidth}@{}}
+\caption{Form 13 disclosure sheet}\label{tab:form13}\\
+\toprule
+Tool / API / model / template & Used in which part? & Category & Student contribution beyond tool & Validation / risk control\\
+\midrule
+\endfirsthead
+\toprule
+Tool / API / model / template & Used in which part? & Category & Student contribution beyond tool & Validation / risk control\\
+\midrule
+\endhead
+Claude Code (Anthropic), AI coding assistant & Implementation of engine, training, evaluation scripts, backend, client integration, analysis scripts & Core-assist & Team chose the design, the experiments and every decision; reviewed, ran and modified the code; ran every experiment; can explain and change each module & Unit tests (112 Python cases), browser end-to-end checks, rendered evaluation; every number traced to the run that produced it\\
+Lovable (AI interface builder) & Design of the product interface (\path{web/}) & Support & Team connected it to the engine, adapted the session flow, consent and error handling, and wrote the integration and tests & Delivered design kept intact and compared visually; 22 Vitest tests; 18/18 browser checks\\
+Claude (Anthropic), AI writing assistant & Drafting and editing of this report from the repository records & Support & Team supplied the content, decisions and figures, and reviewed the text & Every figure checked against the repository records; unverified claims removed\\
+LivePortrait renderer packaged by Ditto (Apache-2.0 / MIT, commit \texttt{c3e47ee}) & Frame rendering, face crop, lip retargeting & Core-assist & Own behaviour model replaces Ditto's motion model; full-face keypoint path, calibration, natural motion and timeline are the team's; renderer stays frozen & Renderer oracle (real motion through renderer); identity and emotion measured on output; licence limits stated\\
+Ditto motion model & Baseline only & Support & Not used in the live system & Compared under the same inputs and GPU\\
+WavLM-base-plus (Microsoft) & Speech features of the live model & Core-assist & Layer and window chosen by measurement; streaming implementation shared by training and serving & Unit tests: live equals offline features; feature depends only on allowed audio\\
+Ditto streaming HuBERT & Speech features of earlier models & Core-assist & Replaced by WavLM after measurement & Same tests as above\\
+InsightFace models bundled with Ditto; ArcFace & Face detection and landmarks at runtime; identity metric & Support & Used as measurement and preprocessing & Non-commercial licence noted; metric reported with real-video reference\\
+HSEmotion classifier & Emotion metric & Support & Evaluation protocol designed by the team & Its own score on real MEAD video reported as the ceiling; human ratings planned\\
+SyncNet & Lip-sync metric & Support & Evaluation protocol & Real video and Ditto scored with the same pipeline\\
+Whisper large-v3, CTC aligner, espeak-ng & Phoneme labels for evaluation and supervision & Support & Agreement filter between two transcripts; viseme classes & Only sentences where both transcripts agree kept (210 of 400)\\
+Modal (cloud GPUs, storage, hosting) & Training, evaluation, deployment & Support & Jobs, deployment split and cost controls written by the team & GPU recorded with every result; test packs isolated\\
+\bottomrule
+\end{longtable}
+}
+
+\section*{Student declaration}
+We confirm that the above disclosure is accurate to the best of our knowledge. Hiding core tool, API or GenAI use may lead to mark deduction, re-defense, re-scoping or academic integrity action.
+
+\vspace{0.6cm}
+{\renewcommand{\arraystretch}{2.2}
+\noindent\begin{tabular}{@{}L{0.38\textwidth}L{0.30\textwidth}L{0.22\textwidth}@{}}
+\textbf{Member} & \textbf{Signature} & \textbf{Date}\\
+Abdul Mateen (23I-2511) & \rule{0.26\textwidth}{0.4pt} & \rule{0.18\textwidth}{0.4pt}\\
+M. Nade Ali (23I-0116) & \rule{0.26\textwidth}{0.4pt} & \rule{0.18\textwidth}{0.4pt}\\
+Ehtisham Abid (23I-0091) & \rule{0.26\textwidth}{0.4pt} & \rule{0.18\textwidth}{0.4pt}\\
+\end{tabular}}

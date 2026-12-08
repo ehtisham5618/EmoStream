@@ -1,0 +1,315 @@
+\chapter{Software Requirements}\label{ch:req}
+
+\section{User Interactions / Use Cases}\label{sec:4.1}
+
+Table~\ref{tab:4-4.1-1} presents the use cases of the system as built at the end of FYP-1. Two actors use the system: the demo user (a presenter or tester in the browser) and the evaluator (a team member or supervisor running experiments from the repository).
+
+{\footnotesize\setlength{\parskip}{0pt}
+\begin{longtable}{@{}L{0.07\textwidth}@{\hspace{8pt}}L{0.22\textwidth}@{\hspace{8pt}}L{0.14\textwidth}@{\hspace{8pt}}L{0.37\textwidth}@{\hspace{8pt}}L{0.10\textwidth}@{}}
+\caption{Use cases}\label{tab:4-4.1-1}\\
+\toprule
+ID & Use case & Actor & Summary & Status\\
+\midrule
+\endfirsthead
+\toprule
+ID & Use case & Actor & Summary & Status\\
+\midrule
+\endhead
+UC1 & Enrol a portrait & Demo user & Uploads one photograph and confirms portrait consent; the engine checks for a face, crops it, builds its appearance features once and calibrates its mouth. & Done\\
+UC2 & Speak live & Demo user & Speaks into the microphone; the browser receives video frames from the first chunk onward and plays them with the voice. & Done\\
+UC3 & Select emotion and intensity & Demo user & Chooses one of five emotions and an intensity from 0 to 1 before or during a session. & Done\\
+UC4 & Change emotion during speech & Demo user & Changes the emotion while speaking; the engine blends the change over 10 frames and lip sync continues. & Done\\
+UC5 & View telemetry and save diagnostics & Demo user, evaluator & Sees frame rate, latency, skipped frames and the voice-to-lips offset; saves a diagnostics file. & Done\\
+UC6 & End the session & Demo user & Stops the session; the engine frees the GPU slot and nothing is stored. & Done\\
+UC7 & Stream an audio file and export an MP4 & Demo user & Plays a recording at speaking pace instead of the microphone; the engine can render the take to a watermarked MP4. & Done\\
+UC8 & Pause and resume & Demo user & Pauses the live take and resumes it without restarting the session. & Done\\
+UC9 & Review takes and analytics & Demo user & Reviews the takes of this browser tab and the measured figures, each with its model, date and hardware. & Done\\
+UC10 & Run a benchmark or evaluation & Evaluator & Runs a scripted engine benchmark or a rendered-video evaluation on the validation actors and gets a result file. & Done\\
+UC11 & Prepare and inspect the dataset & Evaluator & Surveys and validates MEAD, builds the actor-disjoint manifest and features, and inspects counts. & Done\\
+\bottomrule
+\end{longtable}
+}
+
+\section{Use Case Diagram}\label{sec:4.2}
+
+Figure~\ref{fig:usecase} shows the use cases and how they relate. Speaking live and streaming an audio file both include portrait enrolment and voice consent; choosing or changing the emotion and pausing extend a live session.
+
+\diagramfig{fig4_1_use_case}{0.38\textwidth}{Use case diagram of EmoStream.}{fig:usecase}
+
+\section{Detailed Use Cases}\label{sec:4.3}
+
+The four use cases below are the core of the system. The others are detailed in Appendix~\ref{app:requirements}.
+
+\needspace{8\baselineskip}
+\subsection*{UC1 Enrol a portrait}
+{\footnotesize\setlength{\parskip}{0pt}
+\begin{longtable}{@{}L{0.25\textwidth}@{\hspace{8pt}}L{0.69\textwidth}@{}}
+\caption{Use case: Enrol a portrait}\label{tab:4-3-uc1}\\
+\toprule
+Field & Description\\
+\midrule
+\endfirsthead
+\toprule
+Field & Description\\
+\midrule
+\endhead
+Actor & Demo user\\
+Precondition & Studio page open; engine reachable\\
+Main flow & 1. The user uploads a photograph (at most 12 MB) and may crop and position it. 2. The user confirms portrait consent. 3. On Start, the browser sends the image to the engine. 4. The engine detects the face, crops it, builds the appearance features once and calibrates the mouth (about 1.4 s). 5. The engine reports \texttt{ready} with the calibration values.\\
+Alternative or failure flows & No consent: Start stays disabled and the engine would refuse the session. Not an image, or larger than 12 MB: the engine sends an error before any GPU work. Open mouth in the photo: the lips are closed before animating and the user is told.\\
+Postcondition & Appearance features held in memory for this session only\\
+\bottomrule
+\end{longtable}
+}
+
+\needspace{8\baselineskip}
+\subsection*{UC2 Speak live}
+{\footnotesize\setlength{\parskip}{0pt}
+\begin{longtable}{@{}L{0.25\textwidth}@{\hspace{8pt}}L{0.69\textwidth}@{}}
+\caption{Use case: Speak live}\label{tab:4-3-uc2}\\
+\toprule
+Field & Description\\
+\midrule
+\endfirsthead
+\toprule
+Field & Description\\
+\midrule
+\endhead
+Actor & Demo user\\
+Precondition & Portrait enrolled (UC1); portrait and voice consent given; microphone permission granted\\
+Main flow & 1. The microphone opens only after \texttt{ready}. 2. The browser sends 16 kHz PCM16 audio in 80 ms chunks. 3. The engine computes speech features, predicts motion per 40 ms frame, renders and watermarks it. 4. Frames return as H.264; the browser decodes them, buffers them adaptively and plays the voice on the picture's timeline. 5. Statistics arrive once a second.\\
+Alternative or failure flows & Silence: the mouth returns to rest, and after 280 ms it relaxes further. Audio arrives late or in bursts: the engine waits up to 1 s, then skips frames to catch up. The client falls behind: the server lowers the bitrate and skips frames, then recovers. A second user while a session runs: refused until the slot is free. The page is out of date: the server tells it to reload.\\
+Postcondition & Nothing is stored on the server\\
+\bottomrule
+\end{longtable}
+}
+
+\needspace{8\baselineskip}
+\subsection*{UC4 Change emotion during speech}
+{\footnotesize\setlength{\parskip}{0pt}
+\begin{longtable}{@{}L{0.25\textwidth}@{\hspace{8pt}}L{0.69\textwidth}@{}}
+\caption{Use case: Change emotion during speech}\label{tab:4-3-uc4}\\
+\toprule
+Field & Description\\
+\midrule
+\endfirsthead
+\toprule
+Field & Description\\
+\midrule
+\endhead
+Actor & Demo user\\
+Precondition & A live session is running\\
+Main flow & 1. The user picks a new emotion or intensity. 2. The browser sends an \texttt{emotion} message. 3. The engine places the new target on its emotion timeline at the next frame and replies with \texttt{emotion\_ack} and that frame number. 4. The transition gate cross-fades from the current state over 10 frames (400 ms). 5. Speech and lip motion continue without restart.\\
+Alternative or failure flows & Two changes in quick succession: the latest command wins and the fade restarts from the current blended state. Unknown emotion or intensity outside 0 to 1: the message is rejected.\\
+Postcondition & The change frame is reported to the client\\
+\bottomrule
+\end{longtable}
+}
+
+\needspace{8\baselineskip}
+\subsection*{UC10 Run a benchmark or evaluation}
+{\footnotesize\setlength{\parskip}{0pt}
+\begin{longtable}{@{}L{0.25\textwidth}@{\hspace{8pt}}L{0.69\textwidth}@{}}
+\caption{Use case: Run a benchmark or evaluation}\label{tab:4-3-uc10}\\
+\toprule
+Field & Description\\
+\midrule
+\endfirsthead
+\toprule
+Field & Description\\
+\midrule
+\endhead
+Actor & Evaluator\\
+Precondition & Modal CLI authenticated; checkpoint and validation data on the volumes\\
+Main flow & 1. The evaluator runs \texttt{modal run modal/apps/live\_bench.py} (engine) or \texttt{evaluate.py} (rendered video). 2. The job renders the validation clips or a fixed portrait and audio. 3. It records FPS, latency percentiles, peak GPU memory and per-stage times, or SyncNet, emotion and identity scores. 4. It writes a JSON result with the model, date, GPU and split.\\
+Alternative or failure flows & The requested GPU is not available: the job falls back to the next GPU in its list and records which one ran. The test split is never loaded during model selection.\\
+Postcondition & Result file stored with its configuration\\
+\bottomrule
+\end{longtable}
+}
+
+\section{Functional Requirements}\label{sec:4.4}
+
+Each requirement lists the iteration that delivered it and its status at the end of FYP-1.
+
+\newcommand{\reqtable}[2]{%
+{\footnotesize\setlength{\parskip}{0pt}
+\begin{longtable}{@{}L{0.09\textwidth}@{\hspace{8pt}}L{0.57\textwidth}@{\hspace{8pt}}L{0.08\textwidth}@{\hspace{8pt}}L{0.16\textwidth}@{}}
+\caption{#1}\\
+\toprule
+ID & Requirement & Iteration & Status\\
+\midrule
+\endfirsthead
+\toprule
+ID & Requirement & Iteration & Status\\
+\midrule
+\endhead
+#2
+\bottomrule
+\end{longtable}
+}}
+
+\subsection{Data and Speech Front End}\label{sec:4.4.1}
+\reqtable{Requirements: data and speech front end\label{tab:req-4-4-1}}{%
+FR-1.1 & The system shall accept 16 kHz mono PCM16 audio in chunks of any size and keep a sample-accurate timeline (one frame is 640 samples). & 1 & Done\\
+FR-1.2 & The speech features of frame $n$ shall depend only on audio up to 80 ms after that frame (1 s of past audio, 80 ms of future audio). & 1 & Done\\
+FR-1.3 & The data pipeline shall split MEAD by actor into train, validation and test sets with a fixed seed, and no actor shall appear in two sets. & 1 & Done\\
+FR-1.4 & The data pipeline shall reject clips that have no audio or cannot be decoded, and record the reason. & 1 & Done\\
+FR-1.5 & MEAD audio shall be paired with its video by content, not by file number. & 1 & Done\\}
+
+\subsection{Behaviour Model and Emotion Control}\label{sec:4.4.2}
+\reqtable{Requirements: behaviour model and emotion control\label{tab:req-4-4-2}}{%
+FR-2.1 & The model shall output one motion of 69 values per 40 ms frame: 63 expression offsets, 3 rotations, 2 translations and a scale. & 1 & Done\\
+FR-2.2 & In silence the mouth shall return to rest; in pauses of at least 280 ms it shall relax to a calibrated silent rest and reopen about 80 ms before speech. & 1 & Done\\
+FR-2.3 & The user shall choose one of five emotions (neutral, happy, sad, angry, surprised) with an intensity from 0 to 1; intensity 0 shall give exactly the neutral output. & 2 & Done\\
+FR-2.4 & The emotion shall change during speech without restarting the session, from an acknowledged frame. & 2 & Done\\
+FR-2.5 & A transition gate shall blend between emotion states over a configurable window (10 frames by default). & 2 & Done\\
+FR-2.6 & The emotion branch shall move lip coordinates by at most 0.35 of its output, so it cannot override articulation. & 2 & Done\\
+FR-2.7 & The system shall express emotion through brows, upper face and head pose, with blinks and speech-driven head motion. & 2 & Done; gaze fixed, blinks scheduled\\
+FR-2.8 & The engine shall calibrate each portrait's rest mouth and articulation range before the session starts. & 1 & Done\\}
+
+\subsection{Renderer and Streaming Engine}\label{sec:4.4.3}
+\reqtable{Requirements: renderer and streaming engine\label{tab:req-4-4-3}}{%
+FR-3.1 & The engine shall accept one portrait of at most 12 MB, crop the face and build its appearance features once per session. & 1 & Done\\
+FR-3.2 & Frames shall start from the first audio chunk, not after the sentence ends. & 3 (early) & Done\\
+FR-3.3 & The engine shall carry the model state across chunks so that chunked output equals whole-sequence output. & 1 & Done\\
+FR-3.4 & Every frame shall carry its frame number and server timing so latency can be measured on one clock. & 1 & Done\\
+FR-3.5 & The audio queue shall be bounded; when audio falls more than 1 s behind, the engine shall skip frames to catch up. & 3 (early) & Done\\
+FR-3.6 & Frames shall be sent as H.264 with paced delivery, with JPEG as a fallback. & 3 (early) & Done\\
+FR-3.7 & A GPU worker shall serve one session at a time, for at most 15 minutes. & 3 (early) & Done\\}
+
+\subsection{Product Interface and Safety}\label{sec:4.4.4}
+\reqtable{Requirements: product interface and safety\label{tab:req-4-4-4}}{%
+FR-4.1 & The interface shall offer the microphone and an audio file as voice sources. & 3 (early) & Done\\
+FR-4.2 & The interface shall provide emotion and intensity controls that work during a session. & 2 & Done\\
+FR-4.3 & The interface shall show frame rate, server latency, skipped frames and the voice-to-lips offset, and let the user save a diagnostics file. & 3 (early) & Done\\
+FR-4.4 & Every output frame shall carry a visible ``AI-generated'' mark that cannot be switched off from the API. & 1 & Done\\
+FR-4.5 & A session shall not start without portrait consent and voice consent. & 1 & Done\\
+FR-4.6 & Uploaded portraits and audio shall not be stored after the request. & 1 & Done\\
+FR-4.7 & The engine shall render an audio-file take to a watermarked MP4 (first 180 s, one emotion). & 3 (early) & Done\\
+FR-4.8 & The system shall accept three input streams: direct audio, typed text converted to speech, and a spoken question answered with a generated spoken reply. & 3 & Direct audio done; two open\\
+FR-4.9 & The user shall be able to pause and resume a live take. & 3 (early) & Done\\}
+
+\subsection{Evaluation Suite}\label{sec:4.4.5}
+\reqtable{Requirements: evaluation suite\label{tab:req-4-4-5}}{%
+FR-5.1 & The evaluation scripts shall compute SyncNet LSE-C and LSE-D, emotion macro-F1, ArcFace identity similarity, mouth and jaw amplitude, phoneme-level lip gaps, boundary jerk, FPS, latency percentiles and peak GPU memory. & 1, 2 & Done\\
+FR-5.2 & Every result shall record the model, date, GPU and data split it came from. & 1 & Done\\}
+
+\section{Non-Functional Requirements}\label{sec:4.5}
+
+\newcommand{\nfrtable}[2]{%
+{\footnotesize\setlength{\parskip}{0pt}
+\begin{longtable}{@{}L{0.10\textwidth}@{\hspace{8pt}}L{0.84\textwidth}@{}}
+\caption{#1}\\
+\toprule
+ID & Requirement\\
+\midrule
+\endfirsthead
+\toprule
+ID & Requirement\\
+\midrule
+\endhead
+#2
+\bottomrule
+\end{longtable}
+}}
+
+\subsection{Reliability}\label{sec:4.5.1}
+\nfrtable{Non-functional requirements: reliability\label{tab:req-4-5-1}}{%
+NFR-R1 & No crash in ten sessions of five minutes each (final target).\\
+NFR-R2 & Silence, fast or slow speech, low volume, background noise and network jitter shall not freeze the stream.\\
+NFR-R3 & Queues shall not grow without limit over a five-minute run.\\
+NFR-R4 & An engine fault shall be reported to the client and free the GPU slot.\\}
+
+\subsection{Usability}\label{sec:4.5.2}
+\nfrtable{Non-functional requirements: usability\label{tab:req-4-5-2}}{%
+NFR-U1 & A new user shall start a session in four steps: portrait, voice, emotion, start.\\
+NFR-U2 & A change of emotion shall begin to show within the transition window.\\
+NFR-U3 & Telemetry shall be readable on screen without opening logs, and the interface shall show only measured figures, each labelled with its model, date and hardware.\\}
+
+\subsection{Performance}\label{sec:4.5.3}
+\nfrtable{Non-functional requirements: performance\label{tab:req-4-5-3}}{%
+NFR-P1 & At least 25 FPS at 256 by 256 or more on the RTX 4050 after warm-up (proof-of-concept gate: 15 FPS).\\
+NFR-P2 & Peak GPU memory at most 6 GB with no growth trend.\\
+NFR-P3 & Audio-to-frame latency p50 at most 350 ms and p95 at most 500 ms after warm-up.\\
+NFR-P4 & Identity similarity at least 0.80, with a loss below 0.03 from minute 1 to minute 5.\\
+NFR-P5 & Browsing the site shall not start a GPU worker; an idle worker shall stop within a few minutes.\\}
+
+\needspace{10\baselineskip}
+\subsection{Security and Privacy}\label{sec:4.5.4}
+\nfrtable{Non-functional requirements: security and privacy\label{tab:req-4-5-4}}{%
+NFR-S1 & Portraits and audio are sent only to the project's own engine, never to third-party services.\\
+NFR-S2 & The watermark and consent checks shall not be removable through the API.\\
+NFR-S3 & Uploaded media shall not be written to disk beyond a temporary file for the length of a request.\\
+NFR-S4 & The system shall not support voice cloning or identity search.\\
+NFR-S5 & No checkpoint, dataset, generated media or secret shall enter the repository or a build artifact.\\}
+
+\needspace{8\baselineskip}
+\section{Acceptance Criteria}\label{sec:4.6}
+
+{\footnotesize\setlength{\parskip}{0pt}
+\begin{longtable}{@{}L{0.06\textwidth}@{\hspace{6pt}}L{0.12\textwidth}@{\hspace{6pt}}L{0.25\textwidth}@{\hspace{6pt}}L{0.20\textwidth}@{\hspace{6pt}}L{0.27\textwidth}@{}}
+\caption{Acceptance criteria and status}\label{tab:4-4.6-1}\\
+\toprule
+ID & Requirement & Pass condition & How it is checked & Status at end of FYP-1\\
+\midrule
+\endfirsthead
+\toprule
+ID & Requirement & Pass condition & How it is checked & Status at end of FYP-1\\
+\midrule
+\endhead
+AC-1 & FR-1.2, FR-3.3 & Audio after the allowed window does not change a frame; chunked output equals whole-sequence output. & Unit tests T-01, T-05, T-06 & Met: difference 3e-7 to 1e-6 at chunks of 1, 5 and 10 frames\\
+AC-2 & FR-1.3 & No actor in more than one split; test actors never loaded. & Manifest check & Met: 33 / 4 / 6 actors\\
+AC-3 & FR-2.2, FR-2.8 & Lips are not pressed during vowels on any portrait. & Portrait evaluation T-29 & Met: pressed vowels 6\% on 12 portraits (was 65\%)\\
+AC-4 & FR-2.4 & Emotion changes during speech without restart, from the acknowledged frame. & T-12; browser check T-30 & Met\\
+AC-5 & FR-3.4 & Frame numbers are complete and in order. & T-11, T-30 & Met\\
+AC-6 & NFR-P1, NFR-P2 & At least 25 FPS and at most 6 GB on RTX 4050. & Engine benchmark T-28 & Partly: 25.0 FPS and 2.77 GiB on L40S; RTX 4050 not measured\\
+AC-7 & NFR-P3 & p50 at most 350 ms and p95 at most 500 ms. & Engine benchmark and browser tests & Met server-side on L40S: 204--269 ms p50, 239--325 ms p95\\
+AC-8 & FR-2.5 & Boundary jerk at least 20\% lower than a hard switch. & T-27 & Met: 84\% lower (model \texttt{reg})\\
+AC-9 & NFR-P4 & Identity at least 0.80; loss below 0.03 over five minutes. & ArcFace on rendered video T-24 & Partly: 0.870 on validation clips; five-minute drift not measured\\
+AC-10 & FR-4.4 to FR-4.6 & Watermark on every frame; no session without both consents; nothing stored. & T-09, T-10 & Met\\
+AC-11 & FR-5.2 & Every reported number names model, date, GPU and split. & Review of result files and interface figures & Met\\
+AC-12 & FR-2.3 & Emotion macro-F1 at least 0.70; at least 10 points above the shared-emotion baseline. & T-24 & Met: 0.708, against 0.212 for Ditto\\
+AC-13 & FR-2.6 & Emotion does not destroy lip sync. & T-25: lip correlation of emotional against neutral output & Met for three emotions (0.98--0.99); 0.88 for surprised\\
+AC-14 & NFR-P5 & No GPU worker while browsing; idle worker stops. & T-31 & Met: 0 workers while browsing; stopped 149 s after the last request\\
+\bottomrule
+\end{longtable}
+}
+
+\section{Requirements Traceability}\label{sec:4.7}
+
+Table~\ref{tab:4-4.7-1} links each requirement to its module, the design element that implements it, the test cases that check it (Appendix~\ref{app:tests}) and the result.
+
+{\footnotesize\setlength{\parskip}{0pt}
+\begin{longtable}{@{}L{0.13\textwidth}@{\hspace{6pt}}L{0.07\textwidth}@{\hspace{6pt}}L{0.30\textwidth}@{\hspace{6pt}}L{0.15\textwidth}@{\hspace{6pt}}L{0.25\textwidth}@{}}
+\caption{Requirements traceability}\label{tab:4-4.7-1}\\
+\toprule
+Requirement & Module & Design element (code) & Tests & Result\\
+\midrule
+\endfirsthead
+\toprule
+Requirement & Module & Design element (code) & Tests & Result\\
+\midrule
+\endhead
+FR-1.1, FR-1.2 & M1 & Sample clock and streaming WavLM windows (\path{emostream/audio/}) & T-05, T-06 & Passed\\
+FR-1.3 to FR-1.5 & M1 & MEAD survey, manifest, preprocessing and audio map (\path{modal/apps/mead_*.py}) & AC-2 & 16,988 valid clips; split fixed\\
+FR-2.1, FR-3.3 & M1 & \texttt{BehaviourNet} articulation branch (\path{emostream/models/behaviour_net.py}) & T-01, T-02 & Passed\\
+FR-2.2, FR-2.8 & M1 & Mouth calibration and pause rest (\path{emostream/engine/mouth_calibration.py}) & T-19, T-29 & Passed; 6\% pressed vowels\\
+FR-2.3, FR-2.6 & M3 & Emotion branch and lip gate & T-03, T-04, T-24, T-25 & F1 0.708; lip gate capped\\
+FR-2.4, FR-2.5 & M3 & Emotion timeline and transition gate (\path{emostream/engine/}) & T-07, T-08, T-12, T-27 & Passed; jerk $-$84\%\\
+FR-2.7 & M2 & Emotion head output, natural motion layer, blink schedule (\path{natural_motion.py}) & T-20, T-24 & Passed; gaze not modelled\\
+FR-3.1 & M1 & Runtime registration and appearance cache & T-22, T-30 & Passed\\
+FR-3.2, FR-3.5 to FR-3.7 & M5 & WebSocket session, pacer, H.264 encoder (\path{backend/streaming/}) & T-13 to T-18, T-30 & Passed\\
+FR-3.4 & M1 & Frame headers and latency tracker (\path{emostream/telemetry.py}) & T-11 & Passed\\
+FR-4.1 to FR-4.3, FR-4.9 & M5, M7 & Studio interface (\path{web/}), engine client (\path{frontend/src/lib}) & T-30, T-32 & Passed\\
+FR-4.4 to FR-4.6 & M7 & Consent gate and watermark (\path{emostream/safety.py}) & T-09, T-10 & Passed\\
+FR-4.7 & M4 & Export endpoint (\path{backend/api/}) & T-09, T-30 & Passed (9/9 audio-file checks)\\
+FR-4.8 & M4 & Input-stream providers & None yet & Direct audio only; Iteration 3\\
+FR-5.1, FR-5.2 & M6 & \path{modal/apps/evaluate.py}, \path{evaluation/benchmarks/} & T-23 to T-29 & Results in Chapters~\ref{ch:it1} and~\ref{ch:it2}\\
+NFR-P1 to NFR-P3 & M5 & TensorRT renderer, catch-up, pacing & T-28, T-30 & Met on L40S; RTX 4050 open\\
+NFR-P4 & M1, M6 & Frozen renderer and cached appearance & T-24 & 0.870; drift open\\
+NFR-P5 & M5 & CPU front end and on-demand engine (\path{modal/apps/serve.py}) & T-21, T-31 & Met\\
+NFR-S5 & All & \path{.gitignore}; CD artifact check & CD workflow & \path{.gitignore} in place; CD check passed\\
+\bottomrule
+\end{longtable}
+}

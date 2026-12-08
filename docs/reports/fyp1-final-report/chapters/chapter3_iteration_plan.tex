@@ -1,0 +1,157 @@
+\chapter{Feedback, Iteration Plan and Progress}\label{ch:plan}
+
+\section{Proposal Feedback Summary}\label{sec:3.1}
+The proposal was approved with minor changes. The committee asked for a comparison with AvaTalks, an updated literature review, documented actor-disjoint data splits, separate evaluation criteria, emotion evaluation that does not rely only on a classifier, and evidence for performance claims on the target hardware. It also asked for incremental audio processing and for emotion changes while a session is running. The full comment is given in Appendix~\ref{app:form10}, and each recommendation has its own row in the action register there.
+
+\section{Mid-Evaluation Feedback and Issues Found by the Team}\label{sec:3.2}
+At the mid supervisory evaluation on 22 October 2026 the supervisor gave the following feedback:
+
+\begin{quote}
+Presentation Comments: Lip-syncing is currently insufficient and should be improved as soon as possible. Complete the work on emotions in the next iteration as well, and perform initial testing on every implemented feature alongside the completed parts of the product. Report Comments: The report is fine, but the GitHub repository needs to be updated.
+\end{quote}
+
+While testing the live system, the team found three more problems: results were good on one team member's portrait but poor on other portraits; opening the website used GPU credits even when nothing was being animated; and the motion did not look like a person talking. All three were fixed by 2 December 2026, when the final live demonstration was shown to the supervisor.
+
+Table~\ref{tab:3-feedback} shows where each feedback item and each issue is handled. The full register, with owners, status and evidence, is Form 10 in Appendix~\ref{app:form10}.
+
+{\footnotesize\setlength{\parskip}{0pt}
+\begin{longtable}{@{}L{0.34\textwidth}@{\hspace{8pt}}L{0.40\textwidth}@{\hspace{8pt}}L{0.18\textwidth}@{}}
+\caption{Feedback and issues after the proposal and where they are addressed}\label{tab:3-feedback}\\
+\toprule
+Feedback or issue & What was done & Where\\
+\midrule
+\endfirsthead
+\toprule
+Feedback or issue & What was done & Where\\
+\midrule
+\endhead
+Lip sync is insufficient & Larger mouth and jaw movement through a concordance loss and 80 ms look-ahead; WavLM speech features; training on degraded microphone-like audio; per-portrait mouth calibration & Chapter~\ref{ch:it1}\\
+Complete the work on emotions & Five emotions with intensity, emotion branch with a lip gate, 10-frame transition gate, head motion and blinks & Chapter~\ref{ch:it2}\\
+Initial testing of every implemented feature & 112 Python test cases, two client test suites, browser end-to-end checks, rendered-video evaluation & Chapter~\ref{ch:testing}, Appendix~\ref{app:tests}\\
+Update the GitHub repository & All code, experiment records and reports are in the repository, with three branches; CI/CD workflows pushed and passing & Section~\ref{sec:repo}\\
+Poor results on other portraits (found by the team) & Per-portrait mouth calibration; evaluation on 12 portraits and 3 voices & Section~\ref{sec:it1-calibration}\\
+GPU credits used while browsing (found by the team) & CPU front end and a GPU engine that starts only for a session & Section~\ref{sec:live-deploy}\\
+Motion does not look like a person talking (found by the team) & Speech-driven head motion layer and phrase-end blinks & Section~\ref{sec:it2-natural}\\
+\bottomrule
+\end{longtable}
+}
+
+\section{Iteration Strategy}\label{sec:3.3}
+The project is divided into four iterations and six modules (Table~\ref{tab:3-iterations}). Each iteration delivers modules that are tested before the next iteration builds on them. The handbook expects at least two completed iterations and at least 60\% of the implementation by the end of FYP-1. Iterations 1 and 2 are complete. The live-streaming part of Iteration 3 was also built early, because the emotion controls of Iteration 2 can only be shown while someone is talking.
+
+{\footnotesize\setlength{\parskip}{0pt}
+\begin{longtable}{@{}L{0.12\textwidth}@{\hspace{8pt}}L{0.26\textwidth}@{\hspace{8pt}}L{0.32\textwidth}@{\hspace{8pt}}L{0.22\textwidth}@{}}
+\caption{Iterations, modules and status at the end of FYP-1}\label{tab:3-iterations}\\
+\toprule
+Iteration & Modules & Outcome & Status\\
+\midrule
+\endfirsthead
+\toprule
+Iteration & Modules & Outcome & Status\\
+\midrule
+\endhead
+Iteration 1 & M1 Lip synchronization & Trained behaviour model driving the frozen renderer, with mouth calibration for any portrait & Completed (Chapter~\ref{ch:it1})\\
+Iteration 2 & M2 Emotion through eyes and head movement; M3 Emotion through facial expressions & Five emotions with intensity in the face and head, smooth transitions, lip sync preserved & Completed; blinks scheduled and gaze fixed (Chapter~\ref{ch:it2})\\
+Iteration 3 & M4 Integration of three input streams; M5 Overall integration & Live streaming, controls and renderer acceleration; text-to-speech and voice-reply streams & Partly done: live system built (Chapter~\ref{ch:live}); two input streams open\\
+Iteration 4 & M6 Testing and evaluation & Test split, human ratings, RTX 4050, baselines & Planned (Chapter~\ref{ch:fyp2})\\
+\bottomrule
+\end{longtable}
+}
+
+The supporting module M7 (demo interface and safety) grew with each iteration and is now the EmoStream Studio product interface.
+
+\section{Iteration 1: Lip Synchronization (M1)}\label{sec:3.4}
+Iteration 1 prepares the data, trains the behaviour model's articulation branch, links it to the frozen renderer, and makes the lips follow the speech on any portrait. Table~\ref{tab:3-roles} shows who did what in Iterations 1 and 2.
+
+{\footnotesize\setlength{\parskip}{0pt}
+\begin{longtable}{@{}L{0.18\textwidth}@{\hspace{8pt}}L{0.50\textwidth}@{\hspace{8pt}}L{0.24\textwidth}@{}}
+\caption{Work areas and responsibilities in Iterations 1 and 2}\label{tab:3-roles}\\
+\toprule
+Member & Work & Evidence in the repository\\
+\midrule
+\endfirsthead
+\toprule
+Member & Work & Evidence in the repository\\
+\midrule
+\endhead
+M. Nade Ali & MEAD survey, validation and manifest; actor-disjoint splits; preprocessing into motion targets and speech features; content-verified audio pairing; rendered-video evaluation (SyncNet, emotion classifier, ArcFace), phoneme-level and portrait evaluation & \path{modal/apps/mead_*.py}, \path{modal/apps/evaluate.py}, \path{evaluation/benchmarks/}, \path{docs/experiments/}\\
+Ehtisham Abid & Behaviour model and its training; emotion branch and lip gate; articulation experiments (concordance loss, look-ahead, WavLM features, phoneme supervision, degraded-audio training) & \path{emostream/models/}, \path{emostream/training/}, \path{docs/iterations/current_iteration/}\\
+Abdul Mateen & Engine and runtime, mouth calibration, natural motion layer, live transport (WebSocket, H.264, browser playback), Modal deployment, integration of the product interface, CI/CD and GitHub Actions; this report and the poster & \path{emostream/engine/}, \path{backend/}, \path{frontend/}, \path{web/}, \path{modal/apps/serve.py}, \path{.github/workflows/}\\
+\bottomrule
+\end{longtable}
+}
+
+\section{Iteration 2: Emotion (M2 and M3)}\label{sec:3.5}
+Iteration 2 adds emotion to the face, eyes and head without disturbing the lips. Table~\ref{tab:3-it2} compares the plan written at the mid-evaluation with the result.
+
+{\footnotesize\setlength{\parskip}{0pt}
+\begin{longtable}{@{}L{0.16\textwidth}@{\hspace{8pt}}L{0.34\textwidth}@{\hspace{8pt}}L{0.42\textwidth}@{}}
+\caption{Iteration 2 plan and outcome}\label{tab:3-it2}\\
+\toprule
+Module & Planned at mid-evaluation & Outcome\\
+\midrule
+\endfirsthead
+\toprule
+Module & Planned at mid-evaluation & Outcome\\
+\midrule
+\endhead
+M2 Eyes and head & Blinks, gaze, eyebrow movement and head motion that match the emotion and follow the speech & Brows and upper face move at 84\% of real; head pose from the model plus a speech-driven layer with emotion styles; blinks at phrase ends and on a random 2.4--4 s schedule. Gaze is fixed on the camera and blinks are not learned (limitations)\\
+M3 Facial expression & Five emotions with intensity 0--1, region-aware fusion, transition gate, state cache & Emotion macro-F1 0.708 (real video 0.73); intensity monotonic and exactly neutral at 0; lip gate capped at 0.35; boundary jerk reduced by 84\%; GRU state carried between chunks\\
+\bottomrule
+\end{longtable}
+}
+
+\section{Iteration 3: Input Streams and Overall Integration (M4 and M5)}\label{sec:3.iter3}
+The live system of M5 was built during Iterations 1 and 2: microphone streaming, H.264 video to the browser, emotion and intensity controls, TensorRT rendering at 25 FPS, an audio-file input with MP4 export, and on-demand GPU deployment (Chapter~\ref{ch:live}). What is left for Iteration 3 is the rest of M4: the text-to-speech stream and the voice-reply stream (speech recognition, a language-model reply and speech synthesis). Both will feed the same motion path with the selected emotion.
+
+\section{Iteration 4: Testing and Evaluation (M6)}\label{sec:3.iter4}
+Iteration 4 tests the frozen system once on the six reserved MEAD test actors, runs a blinded human rating study, measures speed, latency and memory on the RTX 4050, and compares the system with Ditto and SadTalker on the same inputs. The plan is in Chapter~\ref{ch:fyp2}.
+
+\section{Progress Against Plan}\label{sec:3.7}
+The repository history gives the following dates. On 14 November 2026 the team measured released models, validated MEAD and measured the renderer. The first complete system (engine, behaviour model \texttt{reg}, backend and diagnostics client) was committed on 15 November. On 16 and 17 November the team added the articulation work, the H.264 live transport, the \texttt{wl\_base} and \texttt{ph\_aug} models and the product interface. By 2 December the three problems the team found in live testing were fixed, and the final live demonstration was shown to the supervisor. The CI/CD workflows were added on 5 December. The repository has 23 commits on three branches; \texttt{iteration/lovable-ui-integration} is the default branch.
+
+\section{Deviations and Recovery}\label{sec:3.8}
+{\footnotesize\setlength{\parskip}{0pt}
+\begin{longtable}{@{}L{0.30\textwidth}@{\hspace{8pt}}L{0.30\textwidth}@{\hspace{8pt}}L{0.32\textwidth}@{}}
+\caption{Deviations from the plan}\label{tab:3-deviations}\\
+\toprule
+Deviation & Reason & Recovery\\
+\midrule
+\endfirsthead
+\toprule
+Deviation & Reason & Recovery\\
+\midrule
+\endhead
+The model looks 80 ms into the future; the proposal asked for no future context & On rendered validation video, two frames of look-ahead raised mouth-opening amplitude from 0.67 to 0.72 of real and its timing correlation from 0.55 to 0.57 (Section~\ref{sec:it1-articulation}) & The delay is fixed and stated; total algorithmic delay is 200 ms, within the 350 ms median target\\
+Text-to-speech and voice reply not built & Time went to lip sync and emotion, as the supervisor asked & Moved to Iteration 3\\
+Gaze and blink model not learned & MEAD front view gives little gaze variation; emotion and lip sync had priority & Scheduled blinks; learned eye model planned for FYP-2\\
+RTX 4050 not measured & The laptop GPU was not available to the team & Measured on L40S and A10G; RTX 4050 measurement in Iteration 4\\
+One Modal account ran out of credit on 15 November & Preprocessing and evaluation cost & Work moved to a second workspace; raw MEAD and the test packs stay on the first\\
+\bottomrule
+\end{longtable}
+}
+
+\section{How the Report Maps to Forms 4 and 5}\label{sec:3.form}
+Table~\ref{tab:3-form5} maps each Form 5 criterion to the parts of this report that answer it. The same chapters cover the Form 4 items (implementation progress, demo quality, testing, design evolution, code quality and tool ownership).
+
+{\footnotesize\setlength{\parskip}{0pt}
+\begin{longtable}{@{}L{0.40\textwidth}@{\hspace{8pt}}L{0.08\textwidth}@{\hspace{8pt}}L{0.44\textwidth}@{}}
+\caption{Form 5 criteria and where they are answered}\label{tab:3-form5}\\
+\toprule
+Form 5 criterion & Marks & Where in this report\\
+\midrule
+\endfirsthead
+\toprule
+Form 5 criterion & Marks & Where in this report\\
+\midrule
+\endhead
+Report matches the implemented system & 5 & Chapters~\ref{ch:it1} to~\ref{ch:live}; screenshots of the deployed system; repository paths in every chapter\\
+Requirements and traceability & 15 & Chapter~\ref{ch:req}: use cases, requirements, acceptance criteria and traceability (Section~\ref{sec:4.7})\\
+Updated design artefacts & 20 & Chapter~\ref{ch:design}: architecture, components, interfaces, domain, data, sequence, state, activity and deployment diagrams; design evolution (Section~\ref{sec:5.5})\\
+Implementation and reproducibility & 20 & Chapters~\ref{ch:it1} to~\ref{ch:live}; setup and configuration manual (Appendix~\ref{app:setup})\\
+Testing evidence & 20 & Chapter~\ref{ch:testing} and Appendix~\ref{app:tests}: inputs, expected and actual results, defects, edge cases\\
+R\&D continuation and FYP-2 evaluation plan & 10 & Chapter~\ref{ch:fyp2}: baselines, user study, benchmark protocol\\
+Tool and GenAI disclosure, risks, limitations & 10 & Chapter~\ref{ch:management} and Form 13 (Appendix~\ref{app:form13})\\
+\bottomrule
+\end{longtable}
+}

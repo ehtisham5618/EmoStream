@@ -1,0 +1,98 @@
+\chapter{FYP-2 Plan: Research Continuation and Evaluation}\label{ch:fyp2}
+
+\section{Remaining Scope}\label{sec:11.1}
+FYP-2 finishes Iteration 3 (the remaining input streams) and carries out Iteration 4 (testing and evaluation). It also deals with the two Iteration 2 limitations that matter most to viewers, fixed gaze and scheduled blinks, and measures the system on the target laptop GPU.
+
+\section{Remaining Modules and Features}\label{sec:11.2}
+{\sloppy\begin{itemize}
+\item M4, input streams (Iteration 3): a text-to-speech stream and a voice-reply stream (speech recognition, a language-model reply and speech synthesis), both feeding the existing audio-to-motion path with the selected emotion. These streams are system integration with hosted services and are not part of the research claims.
+\item M2 extension (Iteration 3): a learned eye model for gaze and blinks, trained on the same MEAD data, which replaces the scheduled blinks if it measures better.
+\item M5 completion (Iteration 3): an engine region closer to the users, and a laptop configuration for the RTX 4050.
+\item M6, testing and evaluation (Iteration 4): the evaluation plan in Section~\ref{sec:fyp2-eval}.
+\end{itemize}\par}
+
+\section{Remaining Iterations}\label{sec:11.3}
+Week numbers are relative to the proposal's work sequence.
+
+{\footnotesize\setlength{\parskip}{0pt}
+\begin{longtable}{@{}L{0.22\textwidth}@{\hspace{8pt}}L{0.08\textwidth}@{\hspace{8pt}}L{0.36\textwidth}@{\hspace{8pt}}L{0.26\textwidth}@{}}
+\caption{Remaining iterations}\label{tab:11-iterations}\\
+\toprule
+Iteration & Weeks & Main work & Evidence for completion\\
+\midrule
+\endfirsthead
+\toprule
+Iteration & Weeks & Main work & Evidence for completion\\
+\midrule
+\endhead
+Iteration 3: M4 and M5 completion & 21--24 & Text-to-speech and voice-reply streams with emotion; learned gaze and blinks; RTX 4050 configuration & Each stream produces a watermarked emotional session; per-stage timing; eye-model metrics against MEAD\\
+Iteration 4: M6 & 25--29 & Test-split evaluation, user study, baseline comparison, ablations, target-hardware benchmark, long sessions & Frozen result files and analysis\\
+Finalization & 30--32 & Freeze results; final report, poster and demonstration & Final academic package\\
+\bottomrule
+\end{longtable}
+}
+
+\section{Implementation Plan}\label{sec:11.4}
+Each change is made on its own branch, must pass the CI workflow, and is kept only if the same validation measurements improve or stay the same. The behaviour model and settings are frozen before Iteration 4 starts; after that, the only changes allowed are bug fixes that do not touch the model.
+
+\section{FYP-2 Evaluation Plan}\label{sec:fyp2-eval}
+The evaluation answers what the committee asked for: identity-independent testing, emotion evaluation that goes beyond a classifier, comparison with baselines on equal hardware and inputs, and measured efficiency on RTX 4050-class hardware.
+
+\subsection*{Held-out test}
+The frozen system is run once on all 2,342 clips of the six test actors (M023, M029, M039, W009, W024, W036), with the same settings as the validation runs. The measures are SyncNet LSE-C and LSE-D, mouth and jaw amplitude and timing, phoneme-level lip gaps, emotion macro-F1 with a confusion matrix, ArcFace identity and boundary jerk. Results are reported with bootstrap 95\% intervals over clips, next to the classifier's score on the same real test video.
+
+\subsection*{Baselines}
+Ditto (the pretrained motion model with the same renderer) and SadTalker are run on the same test clips, portraits and GPU. Each baseline gets the same emotion label where it accepts one. The EmoStream model without its emotion branch (intensity 0) is the shared-emotion baseline for the 10-point emotion gain criterion.
+
+\subsection*{Ablations}
+{\footnotesize\setlength{\parskip}{0pt}
+\begin{longtable}{@{}L{0.08\textwidth}@{\hspace{8pt}}L{0.40\textwidth}@{\hspace{8pt}}L{0.44\textwidth}@{}}
+\caption{Planned ablations}\label{tab:11-ablations}\\
+\toprule
+ID & Variant & Question\\
+\midrule
+\endfirsthead
+\toprule
+ID & Variant & Question\\
+\midrule
+\endhead
+A1 & Joint instead of separated branch training & Does separation keep the explicit control effective against a mismatched voice?\\
+A2 & Lip gate cap 0.35, 0.7 and 1.0 & How much does the gate protect lip sync under emotion?\\
+A3 & Transition gate off, 5, 10 and 15 frames & Boundary jerk and perceived smoothness\\
+A4 & No look-ahead; no concordance loss; no degraded-audio training & Contribution of each articulation change on the test actors\\
+A5 & Mouth calibration and natural motion off & Effect on pressed vowels, emotion score and human ratings\\
+\bottomrule
+\end{longtable}
+}
+
+\subsection*{User study}
+A blinded rating study with at least 20 consenting adult raters, run online, with no personal data collected except age band. Raters watch short clips from EmoStream, Ditto and real video in random order, on test-actor audio and on portraits from outside MEAD. For each clip they rate lip sync and naturalness on a 1--5 scale and pick the emotion they see from the five classes. These forced-choice answers give a human emotion accuracy that can be compared with the classifier. Transitions are rated separately on clips with an emotion change. Results are reported as means with confidence intervals and a paired test against each baseline.
+
+\subsection*{Benchmark on the target hardware}
+On an RTX 4050 laptop GPU with 6 GB, the engine benchmark is run after warm-up with audio at microphone pace. There are three five-minute runs per configuration, reporting frames shown, skipped frames, FPS, latency p50, p95 and maximum, peak GPU memory and the time of each stage. The same runs are repeated on the L40S for comparison. A five-minute browser session measures the delivered frame rate and the voice-to-lips offset, and ArcFace is sampled at 10 s, 1, 3 and 5 minutes to measure identity drift.
+
+\section{Deployment Plan}\label{sec:11.6}
+The cloud deployment stays as it is (CPU front end, on-demand GPU engine), and moves to a region closer to the users if one with L40S capacity is available. For the laptop, the engine and both clients will run locally on the RTX 4050, with the same safety controls. In both cases the deployed package is the build artifact of the CD workflow.
+
+\needspace{8\baselineskip}
+\section{Expected Final Deliverables}\label{sec:11.7}
+{\footnotesize\setlength{\parskip}{0pt}
+\begin{longtable}{@{}L{0.08\textwidth}@{\hspace{8pt}}L{0.36\textwidth}@{\hspace{8pt}}L{0.48\textwidth}@{}}
+\caption{Expected final deliverables}\label{tab:11-deliverables}\\
+\toprule
+ID & Deliverable & Completion evidence\\
+\midrule
+\endfirsthead
+\toprule
+ID & Deliverable & Completion evidence\\
+\midrule
+\endhead
+D1 & Dataset evidence pack & Manifest, split seed, counts, audio map, rejection list\\
+D2 & Live system with three input streams & Deployed URL and laptop build; end-to-end checks\\
+D3 & Behaviour model and its records & Frozen checkpoint with hash, configuration and training records\\
+D4 & Evaluation package & Test-split results, baselines, ablations, user study, limitations\\
+D5 & Target-device measurements & RTX 4050 benchmark under the fixed protocol\\
+D6 & Final academic package & Report, poster, setup and user manuals, demonstration video\\
+\bottomrule
+\end{longtable}
+}

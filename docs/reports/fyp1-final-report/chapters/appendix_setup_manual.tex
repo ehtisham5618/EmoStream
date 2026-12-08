@@ -1,0 +1,112 @@
+\chapter{Repository, Setup and Configuration Manual}\label{app:setup}
+
+\section*{Repository layout}
+{\footnotesize\setlength{\parskip}{0pt}
+\begin{longtable}{@{}L{0.28\textwidth}@{\hspace{8pt}}L{0.66\textwidth}@{}}
+\caption{Repository layout at commit \texttt{4e2736c}}\label{tab:app-layout}\\
+\toprule
+Path & Contents\\
+\midrule
+\endfirsthead
+\toprule
+Path & Contents\\
+\midrule
+\endhead
+\path{emostream/audio/} & Sample-accurate clock, streaming windows, WavLM features\\
+\path{emostream/models/} & \texttt{BehaviourNet}\\
+\path{emostream/engine/} & Runtime and renderer, behaviour models, emotion timeline, mouth calibration, natural motion, lip retargeting, session\\
+\path{emostream/training/} & Data loading with separated targets, trainer and losses\\
+\path{emostream/metrics/}, \path{safety.py}, \path{telemetry.py} & Smoothness and boundary jerk; consent and watermark; latency and stage timing\\
+\path{backend/} & FastAPI application: \texttt{/ws/session}, \texttt{/api/export}, \texttt{/api/info}, page serving, H.264 transport\\
+\path{web/} & Product interface (Lovable design, TanStack Start, built as a static single-page application)\\
+\path{frontend/} & Diagnostics client; \path{frontend/src/lib} is the engine client used by both interfaces\\
+\path{modal/apps/} & One Modal job per file: proof-of-concept runs, MEAD jobs, training, evaluation, benchmarks, serving\\
+\path{evaluation/benchmarks/} & Metric runners, browser tests, link emulation, local timing stand-in\\
+\path{tests/} & pytest suite (CPU only)\\
+\path{docs/} & Architecture, dated experiment records, evaluation reports, integration contract\\
+\path{scripts/build_frontends.sh} & Builds both clients with one build identifier\\
+\bottomrule
+\end{longtable}
+}
+
+\section*{Requirements}
+You need Python 3.10 or newer, Node.js 18 or newer, Git, and the Modal command-line tool signed in to the project workspace with access to the volumes \texttt{emostream-v2-data} and \texttt{emostream-v2-models}. A GPU is needed only on Modal; the tests and the local timing stand-in run on any computer.
+
+\section*{Local setup and tests}
+{\footnotesize
+\begin{verbatim}
+git clone https://github.com/ehtisham5618/EmoStream.git
+cd EmoStream
+pip install torch numpy scipy pillow fastapi httpx python-multipart \
+    soundfile av imageio opencv-python-headless transformers pytest
+python -m pytest tests -q
+cd frontend && npm ci && npm test && cd ..
+cd web && npm ci && npm test && npm run lint && cd ..
+bash scripts/build_frontends.sh      # web/dist/client and frontend/dist
+\end{verbatim}
+}
+On Windows, run the \path{web/} Vitest suite from an upper-case \texttt{C:\textbackslash} path.
+
+\section*{Running without a GPU}
+{\footnotesize
+\begin{verbatim}
+python -m evaluation.benchmarks.fake_server --dist web/dist/client \
+    --diagnostics frontend/dist --port 8765
+python -m evaluation.benchmarks.studio_e2e --url http://127.0.0.1:8765
+cd web && VITE_BACKEND=http://127.0.0.1:8765 npm run dev
+\end{verbatim}
+}
+The stand-in server follows the real protocol and timing but sends generated frames, so the interface and the browser checks can be developed without paying for a GPU.
+
+\section*{Deploying the live system}
+{\footnotesize
+\begin{verbatim}
+bash scripts/build_frontends.sh
+modal deploy modal/apps/serve.py          # prints the URL
+modal app stop emostream-v2-live          # stops everything
+\end{verbatim}
+}
+
+\needspace{8\baselineskip}
+\section*{Configuration}
+{\footnotesize\setlength{\parskip}{0pt}
+\begin{longtable}{@{}L{0.30\textwidth}@{\hspace{8pt}}L{0.12\textwidth}@{\hspace{8pt}}L{0.52\textwidth}@{}}
+\caption{Engine configuration (environment variables read by \texttt{serve.py})}\label{tab:app-config}\\
+\toprule
+Variable & Default & Meaning\\
+\midrule
+\endfirsthead
+\toprule
+Variable & Default & Meaning\\
+\midrule
+\endhead
+\texttt{EMOSTREAM\_RUN} & \texttt{ph\_aug} & Behaviour-model checkpoint on the models volume\\
+\texttt{EMOSTREAM\_EMOTION\_GAIN} & 1.5 & Scale of the emotion branch\\
+\texttt{EMOSTREAM\_HOP} & 1 & 1 = per-frame streaming; 5 = block streaming\\
+\texttt{EMOSTREAM\_SLOT} & 4 & Per-frame read-out slot of the speech encoder\\
+\texttt{EMOSTREAM\_GPU} & L40S & GPU type, or a comma-separated fallback list\\
+\texttt{EMOSTREAM\_TENSORRT} & 1 & TensorRT renderer (needs an Ampere or newer GPU)\\
+\texttt{EMOSTREAM\_MOUTH\_CAL} & 1 & Per-portrait mouth calibration on or off\\
+\texttt{EMOSTREAM\_NATURAL} & 1.0 & Strength of the natural motion layer (0 = off)\\
+\texttt{EMOSTREAM\_ENGINE\_IDLE\_S} & 120 & Seconds before an idle GPU engine stops\\
+\texttt{EMOSTREAM\_MAX\_LATENCY\_MS} & 1000 & Delay after which the engine skips frames to catch up\\
+\texttt{EMOSTREAM\_BUILD} & set by build & Build identifier shared by both clients and the server\\
+\bottomrule
+\end{longtable}
+}
+
+\section*{Reproducing the experiments}
+{\footnotesize
+\begin{verbatim}
+modal run modal/apps/mead_survey.py       # read-only survey of raw MEAD
+modal run modal/apps/mead_manifest.py     # validation and actor-disjoint split
+modal run modal/apps/mead_preprocess.py   # targets and features (~7 GPU-hours)
+modal run modal/apps/train_behaviour.py --run it_ccc_la2 --steps 5000 \
+    --dropout 0.3 --weight-decay 0.01 --w-ccc 1.0 --lookahead 2
+modal run modal/apps/evaluate.py::gen --behaviour emostream \
+    --run it_ccc_la2 --tag val_it_ccc_la2_h5
+modal run modal/apps/live_bench.py --behaviour emostream --run it_ccc_la2 \
+    --tensorrt --hop 1 --emotion-gain 1.5 --gpu L40S
+\end{verbatim}
+}
+GPU jobs cost money. Preprocessing is the expensive step, while training a model takes a few minutes on a T4. Every job records the GPU it ran on.

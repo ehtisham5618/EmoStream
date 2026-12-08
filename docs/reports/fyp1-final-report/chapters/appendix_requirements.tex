@@ -1,0 +1,156 @@
+\chapter{Detailed Requirements}\label{app:requirements}
+This appendix gives the use cases not detailed in Section~\ref{sec:4.3}.
+
+\needspace{8\baselineskip}
+\section*{UC3 Select emotion and intensity}
+{\footnotesize\setlength{\parskip}{0pt}
+\begin{longtable}{@{}L{0.25\textwidth}@{\hspace{8pt}}L{0.69\textwidth}@{}}
+\caption{Use case: Select emotion and intensity}\label{tab:appendix-uc3}\\
+\toprule
+Field & Description\\
+\midrule
+\endfirsthead
+\toprule
+Field & Description\\
+\midrule
+\endhead
+Actor & Demo user\\
+Precondition & Studio open, before or during a session\\
+Main flow & The user picks one of five emotions and sets intensity from 0 to 100\% on the slider; the interface sends intensity divided by 100, debounced by 120 ms; the engine applies it through the emotion timeline\\
+Alternative or failure flows & An unknown emotion or intensity outside 0 to 1 is rejected by the engine; intensity 0 gives the neutral face\\
+Postcondition & The current emotion and intensity are shown on the stage\\
+\bottomrule
+\end{longtable}
+}
+
+\needspace{8\baselineskip}
+\section*{UC5 View telemetry and save diagnostics}
+{\footnotesize\setlength{\parskip}{0pt}
+\begin{longtable}{@{}L{0.25\textwidth}@{\hspace{8pt}}L{0.69\textwidth}@{}}
+\caption{Use case: View telemetry and save diagnostics}\label{tab:appendix-uc5}\\
+\toprule
+Field & Description\\
+\midrule
+\endfirsthead
+\toprule
+Field & Description\\
+\midrule
+\endhead
+Actor & Demo user, evaluator\\
+Precondition & Session running\\
+Main flow & The telemetry drawer shows frames drawn per second, server latency, skipped frames, round trip, bitrate and the voice-to-lips offset; \emph{Save diagnostics file} downloads them as JSON\\
+Alternative or failure flows & A value that has not been measured yet is shown as not available, not as zero\\
+Postcondition & The file states which part of any delay is network, server or browser\\
+\bottomrule
+\end{longtable}
+}
+
+\needspace{8\baselineskip}
+\section*{UC6 End the session}
+{\footnotesize\setlength{\parskip}{0pt}
+\begin{longtable}{@{}L{0.25\textwidth}@{\hspace{8pt}}L{0.69\textwidth}@{}}
+\caption{Use case: End the session}\label{tab:appendix-uc6}\\
+\toprule
+Field & Description\\
+\midrule
+\endfirsthead
+\toprule
+Field & Description\\
+\midrule
+\endhead
+Actor & Demo user\\
+Precondition & Session running\\
+Main flow & The user presses Stop; the client sends the remaining audio and \texttt{end}, waits for \texttt{done}, plays out the buffer and closes; the engine frees the slot\\
+Alternative or failure flows & Connection lost: the interface shows Connection lost with a Reconnect button; the engine frees the slot when the socket closes; sessions end after 15 minutes\\
+Postcondition & Nothing about the session is stored on the server\\
+\bottomrule
+\end{longtable}
+}
+
+\needspace{8\baselineskip}
+\section*{UC7 Stream an audio file and export an MP4}
+{\footnotesize\setlength{\parskip}{0pt}
+\begin{longtable}{@{}L{0.25\textwidth}@{\hspace{8pt}}L{0.69\textwidth}@{}}
+\caption{Use case: Stream an audio file and export an MP4}\label{tab:appendix-uc7}\\
+\toprule
+Field & Description\\
+\midrule
+\endfirsthead
+\toprule
+Field & Description\\
+\midrule
+\endhead
+Actor & Demo user\\
+Precondition & Portrait and voice consent; an audio file chosen as the voice\\
+Main flow & The file is decoded to 16 kHz in the browser before the session opens; after \texttt{ready} it is sent at speaking pace and played in step with the picture; the take ends by itself; \emph{Export MP4} sends the portrait crop and the file to \texttt{/api/export}, which returns a watermarked MP4 of the first 180 s with the emotion the take started with\\
+Alternative or failure flows & No consent: export refused; unsupported file: error message\\
+Postcondition & MP4 downloaded in the browser; nothing kept on the server\\
+\bottomrule
+\end{longtable}
+}
+
+\needspace{8\baselineskip}
+\section*{UC8 Pause and resume}
+{\footnotesize\setlength{\parskip}{0pt}
+\begin{longtable}{@{}L{0.25\textwidth}@{\hspace{8pt}}L{0.69\textwidth}@{}}
+\caption{Use case: Pause and resume}\label{tab:appendix-uc8}\\
+\toprule
+Field & Description\\
+\midrule
+\endfirsthead
+\toprule
+Field & Description\\
+\midrule
+\endhead
+Actor & Demo user\\
+Precondition & Live take running\\
+Main flow & Pause flushes the last partial chunk and stops sending audio; the picture holds; Resume continues on the same session\\
+Alternative or failure flows & Audio-file takes also suspend playback while paused\\
+Postcondition & Session continues without a new portrait preparation\\
+\bottomrule
+\end{longtable}
+}
+
+\needspace{8\baselineskip}
+\section*{UC9 Review takes and analytics}
+{\footnotesize\setlength{\parskip}{0pt}
+\begin{longtable}{@{}L{0.25\textwidth}@{\hspace{8pt}}L{0.69\textwidth}@{}}
+\caption{Use case: Review takes and analytics}\label{tab:appendix-uc9}\\
+\toprule
+Field & Description\\
+\midrule
+\endfirsthead
+\toprule
+Field & Description\\
+\midrule
+\endhead
+Actor & Demo user\\
+Precondition & Product interface open\\
+Main flow & The Sessions page lists the takes of this browser tab; the Analytics page shows recorded experiments, each labelled with model, date and hardware, and live telemetry charts from sessions run in this tab\\
+Alternative or failure flows & With no session run in the tab, charts show a message instead of placeholder data\\
+Postcondition & No data leaves the browser\\
+\bottomrule
+\end{longtable}
+}
+
+\needspace{8\baselineskip}
+\section*{UC11 Prepare and inspect the dataset}
+{\footnotesize\setlength{\parskip}{0pt}
+\begin{longtable}{@{}L{0.25\textwidth}@{\hspace{8pt}}L{0.69\textwidth}@{}}
+\caption{Use case: Prepare and inspect the dataset}\label{tab:appendix-uc11}\\
+\toprule
+Field & Description\\
+\midrule
+\endfirsthead
+\toprule
+Field & Description\\
+\midrule
+\endhead
+Actor & Evaluator\\
+Precondition & Raw MEAD archives on the read-only volume; Modal CLI authenticated\\
+Main flow & \texttt{mead\_survey.py} lists what is present; \texttt{mead\_manifest.py} extracts, validates and splits by actor with the fixed seed; \texttt{mead\_preprocess.py} writes motion targets, speech features and per-actor packs\\
+Alternative or failure flows & Clips without audio or unreadable are listed with the reason and excluded (5 clips)\\
+Postcondition & Manifest, split counts and packs on the data volume; test packs kept apart\\
+\bottomrule
+\end{longtable}
+}

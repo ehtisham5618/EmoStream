@@ -1,0 +1,50 @@
+\chapter{Detailed Test Cases}\label{app:tests}
+
+Unit and component cases T-01 to T-22 are pytest functions in \path{tests/} (the Area column names the file and function). ``17 Nov'' means the result recorded in the integration report of 17 November 2026 (100 Python tests passed), and ``5 Dec'' means the local run described in Section~\ref{sec:9.4}. System and model cases T-23 to T-32 are recorded in the experiment documents named in the table.
+
+{\scriptsize\setlength{\parskip}{0pt}\setlength{\tabcolsep}{3pt}
+\begin{longtable}{@{}L{0.05\textwidth}L{0.20\textwidth}L{0.21\textwidth}L{0.23\textwidth}L{0.24\textwidth}@{}}
+\caption{Test cases with inputs, expected and actual results}\label{tab:test-cases}\\
+\toprule
+ID & Area (code) & Input & Expected result & Actual result\\
+\midrule
+\endfirsthead
+\toprule
+ID & Area (code) & Input & Expected result & Actual result\\
+\midrule
+\endhead
+T-01 & Chunked streaming (\texttt{test\_\allowbreak{}behaviour\_\allowbreak{}model}: chunked equals whole sequence) & Random features, chunks of 1, 5 and 10 frames & Same motion as one whole pass & Pass (17 Nov, 5 Dec); training-run check: max difference 3e-7 to 1e-6\\
+T-02 & Causality (model is causal) & Change features after frame $t$ & Outputs up to $t$ unchanged & Pass (17 Nov, 5 Dec)\\
+T-03 & Emotion neutrality (zero intensity equals neutral; emotion does not alter articulation branch) & Intensity 0; then each emotion & Output equals articulation output; articulation branch identical across emotions & Pass (17 Nov, 5 Dec)\\
+T-04 & Lip gate (region gate capped on lips) & Model gate values & Gate at most 0.35 on lip coordinates, below 1 elsewhere & Pass (17 Nov, 5 Dec)\\
+T-05 & Clock and chunker (\texttt{test\_\allowbreak{}engine\_\allowbreak{}core}) & Audio cut into arbitrary chunk sizes & Same frame windows as offline; every frame flushed at the end; 640 samples per frame & Pass (17 Nov); 5 Dec: clock and chunker pass, PCM16 resample test fails on the environment import error\\
+T-06 & WavLM features (\texttt{test\_\allowbreak{}wavlm\_\allowbreak{}features}) & Chunk sizes of 137, 640, 1,280 and 3,200 samples; audio changed after the allowed window & Live features equal offline; frame waits for 80 ms look-ahead; no dependence on later audio & Pass (17 Nov); not run 5 Dec (environment import error)\\
+T-07 & Emotion timeline & New targets, bad emotion names, intensity outside 0 to 1 & Piecewise constant; latest target replaces later ones; bad input rejected & Pass (17 Nov, 5 Dec)\\
+T-08 & Transition gate & Change of emotion, then a second change during the fade & Cross-fade reaches the target in 10 frames; second change fades from current blend & Pass (17 Nov, 5 Dec)\\
+T-09 & Consent (\texttt{test\_\allowbreak{}engine\_\allowbreak{}core}, \texttt{test\_\allowbreak{}backend}) & Session or export without portrait or voice consent; malformed \texttt{start} & Refused before any engine work & Pass (17 Nov, 5 Dec)\\
+T-10 & Watermark & Rendered frames & Label present on every frame; only a corner changed & Pass (17 Nov, 5 Dec)\\
+T-11 & Frame order (\texttt{test\_\allowbreak{}backend}, \texttt{test\_\allowbreak{}streaming\_\allowbreak{}behaviour}) & Full session through the server & Frame count matches audio; frames in order; each emitted once & Pass (17 Nov, 5 Dec)\\
+T-12 & Emotion change timing & \texttt{emotion} message mid-session & Applied from the acknowledged frame & Pass (17 Nov, 5 Dec)\\
+T-13 & Single session & Second session while one runs & Refused; slot frees on stop & Pass (17 Nov, 5 Dec)\\
+T-14 & Faults & Statistics before first frame; injected engine fault & No crash; fault reported as error & Pass (17 Nov, 5 Dec)\\
+T-15 & Audio queue & Audio faster than processing & Queue bounded & Pass (17 Nov, 5 Dec)\\
+T-16 & Outdated page & \texttt{start} from an older build & Told to reload & Pass (17 Nov, 5 Dec)\\
+T-17 & H.264 encoder (\texttt{test\_\allowbreak{}video\_\allowbreak{}transport}) & Frames through the encoder; key-frame request; bitrate change & One decodable access unit per frame; key frame on request and on bitrate change & Pass (17 Nov); skipped 5 Dec (no libx264)\\
+T-18 & Pacer & Simulated healthy link; client falling behind; no acknowledgements & Sends all on a healthy link; skips and lowers bitrate when behind, then recovers & Pass (17 Nov, 5 Dec)\\
+T-19 & Mouth calibration (\texttt{test\_\allowbreak{}mouth\_\allowbreak{}calibration}) & Synthetic faces with different rest mouths & /p b m/ close and vowels open on any face; fallback when half strength closes fully & Pass (5 Dec)\\
+T-20 & Natural motion (\texttt{test\_\allowbreak{}natural\_\allowbreak{}motion}) & Speech with pauses, each emotion, strength 0 & Deterministic and bounded; more motion in speech; blinks at phrase ends; mouth relaxes in pauses and reopens before speech; strength 0 is off & Pass (5 Dec)\\
+T-21 & CPU front end & Pages and \texttt{/api/info} with no engine & Served without starting an engine & Pass (5 Dec)\\
+T-22 & Input checks & Non-image portrait; audio before portrait & Refused with an error & Pass (17 Nov, 5 Dec)\\
+T-23 & Lip sync (\path{modal/apps/evaluate.py}) & 42 scorable validation clips, deployed configuration & LSE-C within 5\% of best local baseline (Ditto 4.75) & 4.95 / 9.28; met\\
+T-24 & Emotion and identity & 80 validation clips, 16 per emotion & Macro-F1 at least 0.70; ArcFace at least 0.80 & 0.708 and 0.870; met\\
+T-25 & Voice independence and lip preservation & 20 clips per selected emotion with mixed voices; lip correlation against neutral & Selected emotion recognized; lip motion preserved & 20, 17, 15, 11 of 20 (happy, angry, sad, surprised); lip correlation 0.88 to 0.99\\
+T-26 & Intensity & Intensities 0 to 1 in steps of 0.25 & Monotonic; zero at 0 & Monotonic, exactly 0 at 0 (motion space)\\
+T-27 & Boundary jerk & Scripted switches, actor M005 & At least 20\% lower than hard switch & 84.2\% lower with 10 frames\\
+T-28 & Engine performance (\path{modal/apps/live_bench.py}) & 300 s at microphone pace, L40S & 25 FPS; p50 at most 350 ms, p95 at most 500 ms; at most 6 GB; no drift & 7,500/7,500 frames, 24.98 FPS, 269 / 319 ms, 2.77 GiB\\
+T-29 & Portrait generalization (\path{modal/apps/portrait_eval.py}) & 12 portraits by 3 voices & Few pressed vowels; mouth error close to real & Pressed vowels 6\%, 2\%, 11\% by voice; error 0.069 to 0.075\\
+T-30 & Browser end-to-end (\path{studio_e2e.py}) & Deployed L40S, three portraits, recording as microphone; audio-file mode & All checks pass & 18/18 on each portrait; 9/9 audio file; latency p50 204--210 ms\\
+T-31 & GPU on demand & Browse the site; open a session; leave idle & No worker while browsing; worker stops after idle & 0 workers; ready 28--31 s cold; stopped after 149 s\\
+T-32 & Client tests (Vitest) & \path{web/} and \path{frontend/} suites & All pass & 22 and 11 passed (17 Nov)\\
+\bottomrule
+\end{longtable}
+}

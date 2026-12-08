@@ -1,0 +1,193 @@
+\chapter{Introduction and Project Vision}\label{ch:intro}
+
+\section{Project Overview}\label{sec:1.1}
+
+EmoStream is a project on audio-driven portrait animation with explicit emotion control. A user uploads one portrait, speaks, and watches the portrait talk with the emotion and intensity they choose, and can change both while speaking. Our behaviour model predicts facial and head motion from streaming speech and the emotion command, and a frozen LivePortrait renderer \cite{liveportrait}, as packaged by Ditto \cite{ditto}, draws the frames. This FYP-1 final report covers Iteration 1 (lip synchronization) and Iteration 2 (emotion through the face, eyes and head), as well as the parts of the Iteration 3 live system that were needed to use them. The project's deployment target is an NVIDIA RTX 4050 laptop GPU with 6 GB of video memory; so far, the work has been measured on cloud GPUs.
+
+\section{Problem Statement}\label{sec:1.2}
+
+Given one portrait and a live stream of speech, the system has to produce video frames as the audio arrives. The frames should keep the person's identity, move the lips in sync with the speech, show the emotion at the intensity the user selects, change the emotion smoothly when asked, and do all this at 25 frames per second with a bounded delay. The model can only look a short, fixed time ahead: the implemented system waits for 80 ms of future audio per frame, and the total algorithmic delay is 200 ms.
+
+\section{Problem Context and Motivation}\label{sec:1.3}
+
+A voice assistant can respond in a second, but it does not have a face. A talking portrait gives tutoring, training, role-play and remote assistance a visible presence, and it only works if the face can keep up with the conversation. Each frame must match the speech, keep the person's identity, move smoothly, show the requested emotion and appear before the user notices a delay. Commercial services show that the demand is real. Keyframe Labs claims a real-time avatar model with explicit emotion control and an audio-to-video delay of about 180 ms \cite{keyframe_site,keyframe_log}. Tavus, HeyGen, Synthesia and D-ID sell similar interactive avatars \cite{tavus,heygen,synthesia,did}. These are vendor claims about closed models. The weights, training data, accuracy figures and 6 GB results are not public, so a university project cannot check them. Research systems are public but heavy. MuseTalk reports 30 FPS at 256 by 256 on a V100 \cite{musetalk}. Teller reports up to 25 FPS and used four H800 GPUs for inference \cite{teller}. LeapTalk, a preprint, reports 104 FPS at 512 by 512 on an A100 \cite{leaptalk}. A 2026 journal paper on identity-consistent portrait animation reports 0.2 FPS and 10.67 GB of GPU memory for its full model \cite{ma2026identity}. These numbers do not tell a student with an RTX 4050 laptop what is possible. An earlier FAST FYP, AvaTalks (code S23-020-D), solved a different problem. It joined existing tools into an offline pipeline that turns a topic into a script, a cloned voice, a lip-synced avatar video and slides \cite{avatalks}. Section~\ref{sec:2.3} compares the two projects.
+
+\section{Project Vision}\label{sec:1.4}
+
+The long-term project studies the trade-off between emotion control, lip synchronization and speed on modest hardware. At the end of FYP-1 the system already runs live in a browser with five emotions; in FYP-2 it will be measured on held-out speakers, with human raters and on the target laptop GPU.
+
+\section{Project Objectives}\label{sec:1.5}
+
+{\footnotesize\setlength{\parskip}{0pt}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.3095\textwidth}@{\hspace{8pt}}>{\raggedright\arraybackslash}p{0.3095\textwidth}@{\hspace{8pt}}>{\raggedright\arraybackslash}p{0.3095\textwidth}@{}}
+\caption{Project objectives and how each one is measured}\label{tab:1-1.5-1}\\
+\toprule
+ID & Objective & Measured by\\
+\midrule
+\endfirsthead
+\toprule
+ID & Objective & Measured by\\
+\midrule
+\endhead
+O1 & Build a full pipeline from one portrait, live audio chunks and an emotion command to video frames. & The pipeline runs end to end on a fixed test clip and in a live session, with per-chunk timestamps logged.\\
+O2 & Train a causal audio-to-motion model and record its quality, sync, latency, FPS and VRAM. & LSE-C and LSE-D, FPS, peak VRAM and latency on held-out actors.\\
+O3 & Design the emotion adapter with separate articulation and emotion residual branches. & Ablations A1 to A5 (Section~\ref{sec:fyp2-eval}).\\
+O4 & Add smooth emotion transitions and a small state cache for long sessions. & Boundary jerk at least 20\% lower than without the gate; a stable five-minute session.\\
+O5 & Compare the variants with metrics, ablations and a blinded user study. & Results with confidence intervals; ratings from at least 20 consenting raters if feasible.\\
+O6 & Release code, configuration, data manifests and safety controls, subject to dataset licenses. & A repository with a README, data cards and a reproduction guide.\\
+\bottomrule
+\end{longtable}
+}
+
+At the end of FYP-1, O1 and O3 are met on cloud GPUs, O2 and O4 are measured on the validation actors, and O5 and O6 are partly done: metrics and ablations exist, while the blinded user study and the public release are part of FYP-2.
+
+\section{Project Scope}\label{sec:1.6}
+
+Table~\ref{tab:1-1.6-1} describes the full project scope. What is implemented at the end of FYP-1 is given in Chapters~\ref{ch:it1} to \ref{ch:testing}.
+
+{\footnotesize\setlength{\parskip}{0pt}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.3095\textwidth}@{\hspace{8pt}}>{\raggedright\arraybackslash}p{0.3095\textwidth}@{\hspace{8pt}}>{\raggedright\arraybackslash}p{0.3095\textwidth}@{}}
+\caption{Scope table: what is in and out of scope}\label{tab:1-1.6-1}\\
+\toprule
+Area & In scope & Out of scope\\
+\midrule
+\endfirsthead
+\toprule
+Area & In scope & Out of scope\\
+\midrule
+\endhead
+Input identity & One adult, one frontal or near-frontal consented portrait & Several faces, children, public figures without consent\\
+Speech & One English speaker; short audio chunks & Building speech recognition or text-to-speech models (hosted services are used in M4), voice cloning, other languages\\
+Framing & Head-and-shoulders portrait with a mostly static background & Full body, hands, scene generation, camera changes\\
+Emotion & Neutral, happy, sad, angry, surprised; intensity from 0 to 1 & Free-text emotion, sarcasm, clinical affect inference\\
+Generation & At least 256 by 256 (512 by 512 implemented); 25 FPS target & 4K, cinema quality, mobile deployment\\
+Interaction & Emotion can change during a stream with a smooth transition & Conversational reasoning, gaze toward several users\\
+Duration & Five-minute stability test; ten minutes as a stretch & Hour-long sessions\\
+Hardware & RTX 4050 with 6 GB as the target; separate GPUs for training & Training a billion-parameter model from scratch\\
+Output safety & Visible AI watermark, consent log, local demo & Hidden impersonation, unrestricted public deployment\\
+\bottomrule
+\end{longtable}
+}
+
+The minimum deliverable is 256 by 256 output, neutral plus four emotions, one image, live audio, the 25 FPS target and a five-minute test. The implemented system renders at 512 by 512. The remaining stretch goals are automatic intensity from the voice, a listening state and a ten-minute test. A stretch goal cannot replace required evaluation or ablation work. The product is finished when a continuous avatar video is generated and shown together with live performance statistics. Text-to-speech, speech transcription and a language model are used only as hosted services in the input streams of module M4 (Section~\ref{sec:1.7}); they are system integration, not part of the research claims or the model evaluation.
+
+\section{Project Modules}\label{sec:1.7}
+
+The project is broken down into six modules delivered over four iterations, plus one supporting module for the demonstration interface and safety controls that runs through all iterations. Table~\ref{tab:1-1.7-1} lists the modules and the iteration in which each one is delivered.
+
+{\footnotesize\setlength{\parskip}{0pt}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.07\textwidth}@{\hspace{8pt}}>{\raggedright\arraybackslash}p{0.21\textwidth}@{\hspace{8pt}}>{\raggedright\arraybackslash}p{0.44\textwidth}@{\hspace{8pt}}>{\raggedright\arraybackslash}p{0.20\textwidth}@{}}
+\caption{Project modules and their responsibilities}\label{tab:1-1.7-1}\\
+\toprule
+ID & Module & Responsibility & Iteration\\
+\midrule
+\endfirsthead
+\toprule
+ID & Module & Responsibility & Iteration\\
+\midrule
+\endhead
+M1 & Lip synchronization & Prepare MEAD data and motion targets with actor-disjoint splits; compute streaming speech features with bounded look-ahead; predict lip and jaw motion per frame; cache the portrait once and render frames with the frozen renderer; calibrate the mouth of each portrait; measure lip sync. & Iteration 1 (completed)\\
+M2 & Emotion through eyes and head movement & Generate emotion-dependent upper-face and pose motion (blinks, gaze, eyebrow and eyelid movement, head nods and tilts) from the emotion command and the audio, in the upper-face and pose branch of the emotion adapter, without disturbing lip sync. & Iteration 2 (completed; blinks scheduled, gaze fixed)\\
+M3 & Emotion through facial expressions & Condition facial expression on one of five emotions with an intensity from 0 to 1, using region-aware fusion that keeps emotion offsets from overriding mouth articulation, a transition gate for smooth changes during speech, and a small state cache for long sessions. & Iteration 2 (completed)\\
+M4 & Integration of three input streams & Drive the avatar from three input streams: direct audio (live microphone or uploaded file), typed text converted to speech, and a spoken question answered with a generated spoken reply; all three feed the same audio-to-motion path and carry the selected emotion. & Iteration 3 (direct audio done; text-to-speech and voice reply open)\\
+M5 & Overall integration & Combine M1--M4 into one streaming system with emotion and intensity controls in the interface, live microphone streaming with live video output, and renderer acceleration towards the 25 FPS and 500 ms latency targets. & Iteration 3 (live streaming, controls and acceleration brought forward)\\
+M6 & Testing and evaluation & Evaluate on held-out MEAD speakers: lip sync, emotion accuracy beyond a single classifier, identity preservation, transition smoothness, five-minute stability, speed and memory on the RTX 4050, baseline comparison, and a user study where approved. & Iteration 4\\
+M7 & Demo interface and safety (supporting) & EmoStream Studio interface, visible watermark, consent enforcement, and no storage of uploads. & Every iteration\\
+\bottomrule
+\end{longtable}
+}
+
+{\sloppy Iterations 1 and 2 completed M1, M2 and M3. To use them in a live demonstration, the team also built most of M5 ahead of plan: live microphone streaming, H.264 video to the browser, emotion and intensity controls, and the TensorRT renderer that reaches 25 FPS. For M4, only the direct-audio stream (microphone or audio file) exists; the text-to-speech and voice-reply streams are moved to Iteration 3. M7 was rebuilt as the EmoStream Studio product interface. The repository tests cover every module, and GitHub Actions runs them on every push; the formal evaluation of M6 will be done in Iteration 4.\par}
+
+\section{Stakeholders and User Classes}\label{sec:1.8}
+
+{\footnotesize\setlength{\parskip}{0pt}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.4697\textwidth}@{\hspace{8pt}}>{\raggedright\arraybackslash}p{0.4697\textwidth}@{}}
+\caption{Stakeholders and user classes}\label{tab:1-1.8-1}\\
+\toprule
+Group & What they need from the system\\
+\midrule
+\endfirsthead
+\toprule
+Group & What they need from the system\\
+\midrule
+\endhead
+Education and training teams & A tutor or trainer that explains and role-plays with a visible expression.\\
+Customer-support developers & A face layer for a voice agent where speed and local deployment matter.\\
+Game and virtual-character developers & A light speaking character driven by live or generated audio.\\
+Accessibility and remote-presence researchers & A consented visual stand-in for people who cannot or do not want to appear live.\\
+AI and graphics researchers & A reproducible benchmark for the emotion, sync and latency trade-off on modest hardware.\\
+FYP supervisor and committee & Evidence that claims are measured, reproducible and honestly reported.\\
+Raters in the user study & Clear consent, anonymous participation and no sensitive questions.\\
+\bottomrule
+\end{longtable}
+}
+
+EmoStream is only the visual part. It does not diagnose health conditions, make hiring decisions, clone voices or reason about a conversation.
+
+\section{Success Criteria}\label{sec:1.9}
+
+The table summarizes the project's long-term performance targets from the proposal.
+
+{\footnotesize\setlength{\parskip}{0pt}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.2295\textwidth}@{\hspace{8pt}}>{\raggedright\arraybackslash}p{0.2295\textwidth}@{\hspace{8pt}}>{\raggedright\arraybackslash}p{0.2295\textwidth}@{\hspace{8pt}}>{\raggedright\arraybackslash}p{0.2295\textwidth}@{}}
+\caption{Measurable success criteria}\label{tab:1-1.9-1}\\
+\toprule
+Dimension & Measure & Target & Linked to\\
+\midrule
+\endfirsthead
+\toprule
+Dimension & Measure & Target & Linked to\\
+\midrule
+\endhead
+Speed & End-to-end FPS after warm-up at 256 by 256 on RTX 4050, 6 GB & At least 25 FPS (POC gate: at least 15 FPS) & O1, O4\\
+Memory & Peak allocated and reserved VRAM over a five-minute run & At most 6 GB, no growth trend & O1\\
+Latency & Audio arrival to matching frame, p50 and p95 & p50 at most 350 ms, p95 at most 500 ms & O1\\
+Lip sync & LSE-C and LSE-D, offset stress test & LSE-C within 5\% of the best local baseline & O2, O3\\
+Emotion control & Macro-F1 from a validated classifier; confusion matrix & Macro-F1 at least 0.70 and a gain of at least 10 points over the shared-emotion baseline & O3\\
+Identity & ArcFace cosine similarity on unseen portraits & Mean at least 0.80; loss from minute 1 to minute 5 below 0.03 & O4\\
+Visual quality & FID or KID, LPIPS where paired & No clear drop against the neutral output after adding emotion & O5\\
+Temporal quality & Velocity and acceleration error, optical-flow consistency & Better than the shared-emotion baseline; no periodic freezing & O4\\
+Transition smoothness & Boundary jerk; human rating & Jerk reduced by at least 20\%; rating at least 3.5 out of 5 & O4\\
+Stability & Ten sessions of five minutes with telemetry every second & No crash; drift inside the stated bounds & O4\\
+\bottomrule
+\end{longtable}
+}
+
+\section{Constraints and Assumptions}\label{sec:1.10}
+
+Constraints (bulleted list):
+
+\begin{itemize}
+
+\item The deployment target is an RTX 4050 laptop GPU with 6 GB of VRAM.
+
+\item The project has three members and one academic year, planned as the iterations in Chapter 9.
+
+\item The renderer is frozen, so visual quality cannot be better than what the pretrained renderer can draw.
+
+\item Emotion labels in MEAD and RAVDESS are acted. They are not evidence of real feelings.
+
+\item Only English speech and single frontal portraits are covered.
+
+\item Dataset access and licenses limit what can be downloaded, stored and shared.
+
+\end{itemize}
+
+Assumptions (bulleted list):
+
+\begin{itemize}
+
+\item MEAD front-view data can be downloaded and decoded. FYP-1 uses MEAD only; RAVDESS is still a possible cross-dataset evaluation.
+
+\item The pretrained renderer weights stay available under a license that allows academic use.
+
+\item Model training and the recorded GPU runs used Modal cloud instances: Tesla T4 for preprocessing and training, A10G for rendered-video evaluation, and NVIDIA L40S and A10G for the live engine.
+
+\item A missed performance target is an acceptable, reportable result as long as it is measured honestly.
+
+\end{itemize}
+
+\section{Ethical, Legal and DEI Considerations}\label{sec:1.11}
+
+Consent and disclosure. A session cannot start until the user agrees to the use of both the portrait and the voice; the engine, the API and the client each check this. Every output frame carries a visible ``AI-generated'' label that is added inside the engine and cannot be switched off through the API. Misuse. Portrait animation can be used for impersonation. The system has no voice cloning, speech synthesis of other people or identity search. Data and licenses. MEAD is used under its research terms and is kept on a private cloud volume; the renderer and motion code come from Ditto (Apache-2.0) and LivePortrait (MIT), while the face models bundled with Ditto are licensed for non-commercial research only (Section~\ref{sec:external}). Uploaded portraits and audio are kept in memory or in a temporary file only for the length of a request, and are not stored. Bias and validity. The evaluation uses four MEAD validation actors and twelve portraits, so it does not show fairness across ages, skin tones, accents or languages. Emotion labels in acted data describe a performance, not a person's mental state. Any user study needs voluntary participation and informed consent.

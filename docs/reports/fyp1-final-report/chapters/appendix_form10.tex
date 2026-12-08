@@ -1,0 +1,51 @@
+\chapter{Form 10: Action Register and Previous Actions}\label{app:form10}
+
+The register lists every action raised at the proposal defence and at the mid-evaluation, the issues the team found in its own testing, and the open items the team takes into FYP-2. The last column is left for the panel. Owners: AM = Abdul Mateen, NA = M. Nade Ali, EA = Ehtisham Abid.
+
+{\scriptsize\setlength{\parskip}{0pt}\setlength{\tabcolsep}{3pt}
+\begin{longtable}{@{}L{0.055\textwidth}L{0.09\textwidth}L{0.20\textwidth}L{0.07\textwidth}L{0.075\textwidth}L{0.065\textwidth}L{0.25\textwidth}L{0.07\textwidth}@{}}
+\caption{Form 10 action register}\label{tab:form10}\\
+\toprule
+Action ID & Raised at & Required action / criticism & Owner(s) & Due by & Status & Evidence link / note & Panel status\\
+\midrule
+\endfirsthead
+\toprule
+Action ID & Raised at & Required action / criticism & Owner(s) & Due by & Status & Evidence link / note & Panel status\\
+\midrule
+\endhead
+P-01 & Proposal defence & Compare with the earlier FYP AvaTalks & AM & FYP-1 Mid & Done & Section~\ref{sec:2.3}, Table~\ref{tab:2-2.3-2} & \\
+P-02 & Proposal defence & Update the literature review with recent real-time and identity-preserving work & NA & FYP-1 Mid & Done & Chapter 2; released models measured (Section~\ref{sec:2.9}) & \\
+P-03 & Proposal defence & Update the evaluation metrics & NA & FYP-1 Mid & Done & Section~\ref{sec:1.9}; Chapters~\ref{ch:it1}, \ref{ch:it2} & \\
+P-04 & Proposal defence & Focus the contribution on causal audio, emotion control, smooth transitions, lip sync under emotion and efficiency & EA & FYP-1 Final & Done & Sections~\ref{sec:2.4}, \ref{sec:it2-design}; Table~\ref{tab:5-5.4-1} & \\
+P-05 & Proposal defence & Document MEAD use and an identity-independent split & NA & FYP-1 Mid & Done & Section~\ref{sec:5.7}, Table~\ref{tab:5-splits} & \\
+P-06 & Proposal defence & Evaluate emotion beyond a pretrained classifier; report its accuracy and limits & NA, EA & FYP-2 & Partly & Classifier ceiling on real video, labelled MEAD offsets, cross-conditioning (Section~\ref{sec:it2-results}); human ratings planned (Section~\ref{sec:fyp2-eval}) & \\
+P-07 & Proposal defence & Separate measurable criteria for each quality & AM & FYP-1 Mid & Done & Tables~\ref{tab:1-1.9-1}, \ref{tab:4-4.6-1} & \\
+P-08 & Proposal defence & Process audio incrementally without future chunks; show emotion changes during a session & EA, AM & FYP-1 Final & Partly & Incremental and live; emotion changes during speech work. Uses 80 ms of future audio, recorded as a deviation (Table~\ref{tab:3-deviations}) & \\
+P-09 & Proposal defence & Compare with baselines on identical hardware and inputs; demonstrate efficiency on RTX 4050 & NA, AM & FYP-2 & Partly & Ditto on the same renderer, inputs and GPU (Tables~\ref{tab:6-results}, \ref{tab:7-emotion}); RTX 4050 not yet measured & \\
+P-10 & Proposal defence & Evaluation mechanism for at least five emotions and for lip sync & NA & FYP-1 Final & Done & Five emotions and lip sync evaluated (Chapters~\ref{ch:it1}, \ref{ch:it2}) & \\
+P-11 & Proposal defence & Detail ethics, misuse and mitigation & AM & FYP-1 Mid & Done & Sections~\ref{sec:1.11}, \ref{sec:10.9} & \\
+P-12 & Proposal defence & Start implementation & All & FYP-1 Mid & Done & Chapters~\ref{ch:it1} to~\ref{ch:live} & \\
+M-01 & Mid-evaluation & Lip sync is insufficient; improve it as soon as possible & EA, AM & FYP-1 Final & Done & Chapter~\ref{ch:it1}: LSE-C 4.79 to 5.08; mouth amplitude 0.40 to 0.87; pressed vowels 65\% to 6\% & \\
+M-02 & Mid-evaluation & Complete the work on emotions in the next iteration & EA, AM & FYP-1 Final & Done & Chapter~\ref{ch:it2}; learned gaze and blinks carried forward (C-01) & \\
+M-03 & Mid-evaluation & Initial testing of every implemented feature with the completed product & All & FYP-1 Final & Done & Chapter~\ref{ch:testing}, Appendix~\ref{app:tests} & \\
+M-04 & Mid-evaluation & Update the GitHub repository & AM & FYP-1 Final & Done & Section~\ref{sec:repo}; CI/CD workflows pushed and passing (C-06) & \\
+I-01 & Team testing & Results poor on portraits other than one team member's & AM, NA & 2 Dec 2026 & Done & Section~\ref{sec:it1-calibration}; 12 portraits, 3 voices & \\
+I-02 & Team testing & Opening the website used GPU credits & AM & 2 Dec 2026 & Done & Section~\ref{sec:live-deploy}; 0 GPU workers while browsing & \\
+I-03 & Team testing & Motion does not look like a person talking & AM & 2 Dec 2026 & Done & Section~\ref{sec:it2-natural}, Table~\ref{tab:7-head} & \\
+C-01 & Team (Iteration 2) & Learned gaze and blink model & EA & FYP-2 Iter. 3 & Open & Blinks scheduled, gaze fixed (Section~\ref{sec:7.6}) & \\
+C-02 & Team & Single evaluation on the six test actors & NA & FYP-2 Iter. 4 & Open & Section~\ref{sec:fyp2-eval} & \\
+C-03 & Team & Blinded human rating study & NA & FYP-2 Iter. 4 & Open & Section~\ref{sec:fyp2-eval} & \\
+C-04 & Team & Speed, latency and memory on RTX 4050 & AM & FYP-2 Iter. 4 & Open & Section~\ref{sec:fyp2-eval} & \\
+C-05 & Team & Text-to-speech and voice-reply (language model) input streams & AM, EA & FYP-2 Iter. 3 & Open & Section~\ref{sec:8.7} & \\
+C-06 & Team & Push the CI/CD workflows and record a passing run & AM & FYP-1 Final & Done & CI and CD runs passed on 5 Dec 2026 (Section~\ref{sec:cicd}) & \\
+\bottomrule
+\end{longtable}
+}
+
+\section*{Proposal committee comments (verbatim)}
+\begin{quote}\small Project: F26-148-TactiVisionAI. Decision: Approved with Minor Modifications. Comments / Recommended Modifications: Compare your idea with the existing FYP AvaTalk (Spring 2023). The literature review in your presentation is outdated; improve it by adding recent research papers, specifically recent real-time and identity-preserving portrait-animation work, and update your evaluation metrics. Time is limited, so hurry up and start implementation, as only 2 weeks remain until mid-evaluation. Clearly redefine the project's contribution: real-time generation and identity preservation alone should not be claimed as the research gap. Instead, focus contributions on causal audio-stream processing, explicit emotion controllability, smooth emotion transitions, preservation of lip synchronization during emotional changes, and efficient execution on constrained consumer hardware. Correct and clearly document dataset selection and usage; the primary dataset is MEAD (containing emotional audio-visual recordings across multiple actors, emotions, and intensity levels). Clearly specify the train/validation/test split and ensure identity-independent testing on unseen speakers. Strengthen evaluation of emotional correctness: do not rely solely on a pretrained emotion classifier as ground truth; evaluate generated emotional expressions using labeled MEAD sequences, appropriate perceptual/emotion metrics, and human evaluation where necessary, reporting the accuracy and limitations of any external emotion-recognition model used. Define separate measurable criteria for lip synchronization, emotion fidelity, identity preservation, temporal consistency, transition smoothness, image quality, inference latency, FPS, and long-session identity drift. Audio should be processed incrementally without access to future chunks, and the system should demonstrate emotion changes during an ongoing session while maintaining lip synchronization and visual continuity. Compare the proposed system against recent relevant baselines under identical hardware and input conditions; experimentally demonstrate the claimed efficiency advantage on RTX 4050-class hardware rather than inferring it. Establish a proper evaluation and testing mechanism specifically for emotions (covering at least 5 to 8 emotions, explicitly stated in your proposal document) and lip syncing. Detail ethical concerns, potential misuse, and mitigation measures in the proposal document. Best Regards, FYP Committee, School of Computing, FAST NUCES, Islamabad.\end{quote}
+
+The proposal used the earlier title TactiVisionAI; the approved project title is EmoStream.
+
+\section*{Mid-evaluation feedback, 22 October 2026 (verbatim)}
+\begin{quote}\small Project: F26-148-EmoStream. Supervisor Feedback: Presentation Comments: Lip-syncing is currently insufficient and should be improved as soon as possible. Complete the work on emotions in the next iteration as well, and perform initial testing on every implemented feature alongside the completed parts of the product. Report Comments: The report is fine, but the GitHub repository needs to be updated.\end{quote}

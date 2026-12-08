@@ -1,0 +1,135 @@
+\chapter{Live System: Iteration 3 Work Brought Forward (M5)}\label{ch:live}
+
+\section{Scope}\label{sec:8.1}
+Changing the emotion during speech (UC4) needs a live system, and so does the supervisor's request to test every feature with the product. For this reason most of module M5 was built during Iterations 1 and 2. This chapter describes it: the live engine and its speed, the transport between the engine and the browser, the product interface, and the deployment. The parts of Iteration 3 that are still open are the text-to-speech and voice-reply input streams of M4 (Section~\ref{sec:8.7}).
+
+\section{Live Engine and Performance}\label{sec:8.2}
+For each 80 ms audio message the engine adds the samples to its clock and computes WavLM features for every frame whose 80 ms look-ahead has arrived. It then runs the behaviour model, applies the emotion timeline, blinks and natural motion, and renders, watermarks, encodes and sends the frame. Speech features for several frames are computed in one batch, and video encoding runs in parallel with the compute for the next frame. If the audio falls more than 1 s behind, the engine skips frames to catch up instead of letting the delay grow.
+
+Table~\ref{tab:8-engine} gives the engine-side measurements with audio fed at microphone pace. Latency is measured from the arrival of a frame's last audio sample to the moment the frame leaves the engine; network time comes on top of this.
+
+{\footnotesize\setlength{\parskip}{0pt}
+\begin{longtable}{@{}L{0.09\textwidth}@{\hspace{5pt}}L{0.18\textwidth}@{\hspace{5pt}}L{0.08\textwidth}@{\hspace{5pt}}L{0.12\textwidth}@{\hspace{5pt}}L{0.07\textwidth}@{\hspace{5pt}}L{0.17\textwidth}@{\hspace{5pt}}L{0.08\textwidth}@{\hspace{5pt}}L{0.09\textwidth}@{}}
+\caption{Engine benchmark with the TensorRT renderer (model \texttt{reg}, 15 November)}\label{tab:8-engine}\\
+\toprule
+GPU & Setting & Run & Frames shown & FPS & Latency p50 / p95 / max & Peak memory & Model / render per frame\\
+\midrule
+\endfirsthead
+\toprule
+GPU & Setting & Run & Frames shown & FPS & Latency p50 / p95 / max & Peak memory & Model / render per frame\\
+\midrule
+\endhead
+L40S & Default & 300 s & 7,500 / 7,500 & 24.98 & 269 / 319 / 421 ms & 2.77 GiB & 1.7 / 19.5 ms\\
+L40S & Default & 60 s & 1,500 / 1,500 & 24.91 & 267 / 311 / 388 ms & 2.77 GiB & 1.6 / 19.1 ms\\
+A10G & Catch-up on & 60 s & 1,139 / 1,500 & 18.87 & 311 / 390 / 470 ms & 2.56 GiB & 2.4 / 32.8 ms\\
+A10G & Catch-up off, encoding in the loop & 15.8 s & 394 / 394 & 21.86 & Falls behind (p50 1.35 s) & 2.54 GiB & 2.4 / 39.7 ms\\
+\bottomrule
+\end{longtable}
+}
+
+In the five-minute L40S run every frame was shown, and latency and memory did not grow. The A10G cannot keep up 25 FPS, so the live deployment uses only the L40S. After the move to WavLM features and per-frame streaming, the server latency on the L40S fell to 216 ms (\texttt{wl\_base}), and the median was 204--210 ms in the final browser tests (Table~\ref{tab:8-browser}). In the evaluation of 15 November the behaviour model took 2.5 ms per frame, against 28.9 ms for Ditto's motion model.
+
+\section{Transport to the Browser}\label{sec:8.3}
+The first live sessions by a team member over a real link played badly: frames arrived in bursts, and the face fell up to 6.8 s behind the voice while the server stayed at about 260 ms. The diagnostics file saved from the session showed why. Every frame was sent as a separate JPEG of 17--35 kB, about 3.4 Mbit/s, over one TCP connection, so when the link could not carry this the data queued inside the connection. The saved recordings also paired the live microphone with the delayed picture, so the face lagged the voice in every recording even when the system ran well. The transport was changed as follows:
+
+\begin{itemize}
+\item Video is low-delay H.264 (constrained baseline, no B-frames, one access unit per frame, a key frame every 2 s) at 900 kbit/s, with JPEG as a fallback.
+\item The browser decodes with WebCodecs and acknowledges frames five times a second. A \texttt{SendPacer} on the server estimates how long frames are waiting in the queue. Above 500 ms it stops encoding most frames until the queue drains and lowers the bitrate (down to 300 kbit/s), and then restores it.
+\item An adaptive jitter buffer (\texttt{PlayoutClock}) sets the timeline behind the 95th percentile of recent arrival lateness, capped at 1.2 s. For a late frame it moves the timeline instead of dropping the frame.
+\item The audio that was sent is played again on the picture's timeline (\texttt{SyncedVoice}), so the user hears the avatar's voice in step with the lips, and recordings contain the same.
+\end{itemize}
+
+Table~\ref{tab:8-transport} compares the two transports on an emulated poor link (1.5 Mbit/s, 150 ms each way, a 700 ms stall every 6 s) with real generated frames and a headless Chromium browser. ``Drawn'' frames were counted by wrapping the page's drawing call, not from the application's own counters.
+
+{\footnotesize\setlength{\parskip}{0pt}
+\begin{longtable}{@{}L{0.50\textwidth}@{\hspace{8pt}}L{0.20\textwidth}@{\hspace{8pt}}L{0.20\textwidth}@{}}
+\caption{JPEG against H.264 transport on an emulated poor link}\label{tab:8-transport}\\
+\toprule
+Measure & JPEG & H.264\\
+\midrule
+\endfirsthead
+\toprule
+Measure & JPEG & H.264\\
+\midrule
+\endhead
+Frames drawn per second & 4.9 & 20.7\\
+Intervals between drawn frames at 30--50 ms & 10\% & 77\%\\
+Intervals over 80 ms & 88\% & 4\%\\
+Longest gap & 1,483 ms & 700 ms (the stall itself)\\
+Voice to frame arrival at the end & 3.4 s and growing & 0.6--1.2 s\\
+Picture minus sound as played (median; share within 80 ms) & n/m & 7 ms; 95\%\\
+\bottomrule
+\end{longtable}
+}
+
+On the deployed L40S worker, over the real link from Pakistan to the US-East region, the H.264 client drew 23.3 frames per second; 75\% of the intervals were 30--50 ms and 3.2\% were over 80 ms.
+
+\section{Product Interface}\label{sec:8.4}
+The product interface was designed in Lovable and delivered as a TanStack Start application (React 19, Tailwind CSS 4). The team kept the design, connected it to the engine through the client library of the diagnostics client, built it as a static single-page application and served it from the CPU front end. The Studio page (Figure~\ref{fig:studio-live}) goes through four steps: portrait, audio, emotion and the animated avatar. Other pages show an overview with the engine status (Figure~\ref{fig:app-overview}), the user's avatars and sessions, analytics (Figure~\ref{fig:app-analytics}) and the model architecture (Figure~\ref{fig:app-models}). Text-to-speech and AI conversation are in the menu, marked ``Soon''.
+
+The interface shows only measured figures. Every number on the Analytics page names the model, date and hardware it was measured on, and charts use only sessions run in the same browser tab; nothing is estimated or filled in. A unit test checks that the figures match their source reports.
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=0.98\textwidth]{app_overview.jpg}
+\caption{Overview page with the engine status, read from \texttt{/api/info} without starting a GPU.}\label{fig:app-overview}
+\end{figure}
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=0.98\textwidth]{app_analytics.jpg}
+\caption{Analytics page: recorded experiments, each labelled with its model, date and hardware.}\label{fig:app-analytics}
+\end{figure}
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=0.98\textwidth]{app_models.jpg}
+\caption{Models and Performance page: the path from portrait and voice to the video stream, separating trained, frozen and output components.}\label{fig:app-models}
+\end{figure}
+
+\section{Deployment and Cost}\label{sec:live-deploy}
+At first the GPU function also served the site, and the Studio and sidebar ask \texttt{/api/info} for updates every 20 s, so an open browser tab kept the L40S running without end. The deployment was therefore split into a quarter-core CPU front end (\texttt{web}) and an on-demand GPU \texttt{engine} (Section~\ref{sec:5.9}). Table~\ref{tab:8-deploy} shows the measured effect on the deployment.
+
+{\footnotesize\setlength{\parskip}{0pt}
+\begin{longtable}{@{}L{0.40\textwidth}@{\hspace{8pt}}L{0.50\textwidth}@{}}
+\caption{On-demand GPU engine (deployment of 2 December)}\label{tab:8-deploy}\\
+\toprule
+Situation & Result\\
+\midrule
+\endfirsthead
+\toprule
+Situation & Result\\
+\midrule
+\endhead
+Browsing the site & 0 GPU workers\\
+First session after idle (cold start) & Ready 28--31 s after Start\\
+Warm session & Ready in 2.4 s, or 3.9--4.7 s with mouth calibration\\
+After the last request & Worker stopped after 149 s\\
+\bottomrule
+\end{longtable}
+}
+
+An L40S costs about \$2 per hour while a session is open. The work of 2 December (portrait evaluation, probes, nine MEAD evaluations, deployments and live tests) cost about \$16 of GPU time.
+
+\section{Live Results in the Browser}\label{sec:8.6}
+The end-to-end check (\path{evaluation/benchmarks/studio_e2e.py}) drives the real Studio page in headless Chromium against the deployed L40S, with a recording played as the microphone. It passed 18 of 18 checks on each of three portraits and 9 of 9 checks for the audio-file mode with MP4 export.
+
+{\footnotesize\setlength{\parskip}{0pt}
+\begin{longtable}{@{}L{0.34\textwidth}@{\hspace{8pt}}L{0.20\textwidth}@{\hspace{8pt}}L{0.15\textwidth}@{\hspace{8pt}}L{0.21\textwidth}@{}}
+\caption{Deployed system in the browser (2 December, L40S, final configuration)}\label{tab:8-browser}\\
+\toprule
+Portrait & Server latency p50 / p95 & Frames skipped & Voice and lips within 80 ms\\
+\midrule
+\endfirsthead
+\toprule
+Portrait & Server latency p50 / p95 & Frames skipped & Voice and lips within 80 ms\\
+\midrule
+\endhead
+Team member's portrait & 206 / 325 ms & 3 / 526 & 95.3\%\\
+Man from a failing export & 210 / 292 ms & 3 / 528 & 96.1\%\\
+Closed mouth with moustache (LivePortrait example) & 204 / 239 ms & 3 / 531 & 99.4\%\\
+\bottomrule
+\end{longtable}
+}
+
+The skipped frames were dropped by the server's catch-up. Three things have not been done yet: a test by a person at a real microphone on the final build, a five-minute session in the browser, and measurements on other networks.
+
+\section{Remaining Iteration 3 Work}\label{sec:8.7}
+Iteration 3 still has to add the text-to-speech stream and the voice-reply stream (speech recognition, a language-model reply and speech synthesis), each carrying the selected emotion into the same audio-to-motion path. It also has to move the engine to a region closer to the users, because about 300 ms of the delay seen from Pakistan is network time to the US-East region.

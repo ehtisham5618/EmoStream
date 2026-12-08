@@ -1,0 +1,177 @@
+\chapter{System Design}\label{ch:design}
+
+\section{System Architecture}\label{sec:5.1}
+EmoStream keeps who the avatar is apart from what the avatar does. A frozen LivePortrait renderer turns the portrait into an appearance representation once per session. Our behaviour model turns the streamed speech and the selected emotion into 69 motion values per 40 ms frame. The renderer warps the cached appearance with that motion and decodes one 512 by 512 frame. The team trains only the behaviour model; all other learned components are pretrained and frozen.
+
+The system runs in three places (Figure~\ref{fig:arch}). The browser holds the product interface and the engine client: it records the microphone, sends audio and commands over a WebSocket, decodes the returned video and plays it with the voice. A small CPU container on Modal serves the web pages and an information endpoint. A GPU container on Modal holds the engine: speech features, behaviour model, mouth calibration, natural motion, renderer, watermark and video encoder. The GPU container starts only when a session or an MP4 export begins.
+
+\diagramfig{fig5_1_architecture}{0.98\textwidth}{Architecture of the EmoStream system at the end of FYP-1.}{fig:arch}
+
+\needspace{8\baselineskip}
+\section{Architectural Components}\label{sec:5.2}
+{\footnotesize\setlength{\parskip}{0pt}
+\begin{longtable}{@{}L{0.20\textwidth}@{\hspace{6pt}}L{0.36\textwidth}@{\hspace{6pt}}L{0.18\textwidth}@{\hspace{6pt}}L{0.16\textwidth}@{}}
+\caption{Architectural components}\label{tab:5-5.2-1}\\
+\toprule
+Component & Responsibility & Source & Module\\
+\midrule
+\endfirsthead
+\toprule
+Component & Responsibility & Source & Module\\
+\midrule
+\endhead
+Sample clock and chunker & Keeps all timing in samples (frame $k$ covers samples $640k$ to $640(k+1)$) and cuts any chunk size into per-frame windows & Ours (\path{emostream/audio/clock.py}) & M1\\
+Speech encoder & WavLM-base-plus \cite{wavlm}, layer 6, 768 values per frame from 1 s of past and 80 ms of future audio & Pretrained, frozen (\path{emostream/audio/wavlm.py}) & M1\\
+Behaviour model & \texttt{BehaviourNet}: articulation and emotion branches, lip gate, 69-value motion per frame & Ours, trained on MEAD & M1, M2, M3\\
+Emotion timeline and transition gate & Holds the target emotion and intensity per frame; cross-fades changes over 10 frames & Ours (\path{emostream/engine/}) & M3\\
+Mouth calibration & Solves each portrait's rest mouth and articulation gain from two probe renders & Ours (\path{mouth_calibration.py}) & M1\\
+Natural motion layer & Speech-driven nods, drift and sway, emotion head styles, phrase-end blinks & Ours (\path{natural_motion.py}) & M2\\
+Blink schedule & Renderer's 15-frame blink template every 2.4--4 s and at phrase ends & Ours, template from LivePortrait & M2\\
+Lip retargeting & Closes an open mouth in the portrait before animation & LivePortrait network, frozen (\path{retarget.py}) & M1\\
+Renderer & Face detection and crop, appearance and motion extractors, stitching, warping and SPADE decoder, full-face keypoint path, TensorRT fp16 & LivePortrait \cite{liveportrait} as packaged by Ditto \cite{ditto}, frozen & M1, M5\\
+Watermark and consent gate & ``AI-generated'' label on every frame; refuses sessions without both consents & Ours (\path{emostream/safety.py}) & M7\\
+Session server & WebSocket protocol, bounded audio queue, catch-up, statistics, one session per worker & Ours (\path{backend/streaming/}) & M5\\
+Video transport & H.264 encoder at 900 kbit/s with acknowledgement-based pacing; JPEG fallback & Ours (\path{backend/streaming/video.py}) & M5\\
+Web API & Pages, \texttt{/api/info}, \texttt{/api/export} (MP4) & Ours, FastAPI (\path{backend/api/}) & M4, M7\\
+Engine client & Microphone capture (AudioWorklet), WebCodecs decoding, adaptive jitter buffer (\texttt{PlayoutClock}), voice on the picture's timeline (\texttt{SyncedVoice}) & Ours (\path{frontend/src/lib}) & M5\\
+Product interface & Studio, Overview, Avatars, Sessions, Analytics, Models and Settings pages & Lovable design, connected by the team (\path{web/}) & M7\\
+Evaluation tools & SyncNet, emotion classifier, ArcFace, landmark and phoneme metrics, engine and browser benchmarks & Ours around pretrained scorers (\path{modal/apps/}, \path{evaluation/}) & M6\\
+\bottomrule
+\end{longtable}
+}
+
+\section{Interfaces and Dependencies}\label{sec:5.3}
+The renderer fixes the motion interface, so both the EmoStream model and the Ditto baseline target it: 63 expression offsets (three coordinates for each of 21 implicit keypoints), pitch, yaw and roll in degrees, two translations and a scale. The model predicts a change from a neutral rest pose, and the engine adds this change to the portrait's own motion. Training targets are measured against each MEAD actor's rest pose, so the model does not learn the face shape of any actor. Table~\ref{tab:5-interfaces} lists the external interfaces; the full wire protocol is described in \path{backend/streaming/protocol.py} and \path{docs/integration/frontend_backend_contract.md}.
+
+{\footnotesize\setlength{\parskip}{0pt}
+\begin{longtable}{@{}L{0.20\textwidth}@{\hspace{8pt}}L{0.18\textwidth}@{\hspace{8pt}}L{0.54\textwidth}@{}}
+\caption{External interfaces}\label{tab:5-interfaces}\\
+\toprule
+Interface & From and to & Content\\
+\midrule
+\endfirsthead
+\toprule
+Interface & From and to & Content\\
+\midrule
+\endhead
+\texttt{start} & Browser to engine & JSON: portrait consent, audio consent, emotion, intensity, requested video codec (\texttt{h264} or \texttt{jpeg})\\
+Portrait (\texttt{0x10}) & Browser to engine & Binary image, at most 12 MB\\
+Audio (\texttt{0x01}) & Browser to engine & Binary PCM16, 16 kHz mono, 80 ms per message\\
+\texttt{emotion} & Browser to engine & JSON: emotion name and intensity; answered with \texttt{emotion\_ack} and the frame it applies from\\
+\texttt{ack}, \texttt{ping}, \texttt{keyframe} & Browser to engine & Frame acknowledgements for pacing, round-trip probes, key-frame requests\\
+\texttt{end}, \texttt{stop} & Browser to engine & Flush the remaining audio and finish, or stop at once\\
+\texttt{status}, \texttt{ready} & Engine to browser & Progress during portrait preparation; session details and mouth calibration\\
+Frames (\texttt{0x02}, \texttt{0x03}) & Engine to browser & H.264 access unit or JPEG, with frame number and server timing\\
+\texttt{stats}, \texttt{pong}, \texttt{done}, \texttt{error} & Engine to browser & Statistics once a second; probe replies; end of session; error codes\\
+\texttt{GET /api/info} & Browser to CPU front end & Engine address, whether a GPU worker is running, supported codecs; never starts a GPU\\
+\texttt{POST /api/export} & Browser to engine & Portrait, audio file, emotion and consents; returns a watermarked MP4 of the first 180 s\\
+\bottomrule
+\end{longtable}
+}
+
+The engine uses PyTorch, TensorRT 8.6 and ONNX Runtime for inference, the Ditto repository at commit \texttt{c3e47ee} for the renderer code and weights, Hugging Face Transformers for WavLM, PyAV and ffmpeg for video, and FastAPI for the server. Evaluation uses SyncNet \cite{syncnet}, an HSEmotion classifier \cite{hsemotion}, InsightFace ArcFace \cite{arcface}, Whisper \cite{whisper} and a CTC aligner for phoneme labels. Licences are listed in Section~\ref{sec:external}.
+
+\needspace{8\baselineskip}
+\section{Architecture Decisions and Rationale}\label{sec:5.4}
+{\footnotesize\setlength{\parskip}{0pt}
+\begin{longtable}{@{}L{0.32\textwidth}@{\hspace{8pt}}L{0.60\textwidth}@{}}
+\caption{Architecture decisions}\label{tab:5-5.4-1}\\
+\toprule
+Decision & Reason\\
+\midrule
+\endfirsthead
+\toprule
+Decision & Reason\\
+\midrule
+\endhead
+Predict compact motion, render with a frozen renderer & Image synthesis is left to a pretrained renderer that already preserves identity; only a 1.36 M-parameter model is trained.\\
+Replace Ditto's motion model, keep its renderer & Ditto's diffusion motion model took 27.7 ms per frame and its emotion input had little visible effect; our model takes about 2 ms and has explicit emotion control (Section~\ref{sec:2.9}).\\
+Causal GRUs only, no attention or convolution over time & Chunked processing equals whole-sequence processing by construction, and the hidden state is the only thing carried between chunks.\\
+Separate articulation and emotion branches, lip gate at 0.35 & Emotion can shape the mouth (a smile, a frown) but cannot replace the articulation that carries lip sync; intensity multiplies the emotion branch, so intensity 0 is exactly neutral.\\
+Train the branches on separated targets & The articulation branch learns from targets with each clip's static emotional offset removed, so it cannot read emotion from the voice and leave the explicit control with nothing to do.\\
+80 ms of look-ahead, 200 ms algorithmic delay & Measured gain in mouth amplitude and timing; the fixed delay stays well inside the 350 ms median latency target.\\
+Full-face keypoint path & Ditto's stitcher keeps generated motion only on lip and eye keypoints; applying all 63 coordinates lets brows and cheeks show emotion.\\
+Schedule blinks instead of regressing them & A regression model averages blinks away; the renderer's own blink template is used.\\
+TensorRT renderer on an L40S & TensorRT cut the renderer from 51.5 to 40.0 ms per frame on an A10G; the L40S reaches 25 FPS with room for encoding.\\
+H.264 over the WebSocket with pacing & Independent JPEG frames over one connection arrived in bursts in real user sessions; H.264 at 900 kbit/s with acknowledgement pacing delivers even frames.\\
+CPU front end, on-demand GPU engine & An open browser tab polled the GPU container and kept it running; separating them means browsing costs no GPU time.\\
+Per-portrait mouth calibration & One fixed rest mouth opened some faces and pressed others; a closed loop with two probe renders fits each face.\\
+\bottomrule
+\end{longtable}
+}
+
+\section{Design Evolution}\label{sec:5.5}
+Table~\ref{tab:5-evolution} shows what changed between the design reported at the mid-evaluation and the design at the end of FYP-1, and why. The project goal, the use of MEAD, the frozen LivePortrait renderer, the actor-disjoint evaluation and the safety rules stayed the same.
+
+{\footnotesize\setlength{\parskip}{0pt}
+\begin{longtable}{@{}L{0.15\textwidth}@{\hspace{6pt}}L{0.24\textwidth}@{\hspace{6pt}}L{0.25\textwidth}@{\hspace{6pt}}L{0.26\textwidth}@{}}
+\caption{Design changes since the mid-evaluation}\label{tab:5-evolution}\\
+\toprule
+Area & At mid-evaluation & End of FYP-1 & Reason\\
+\midrule
+\endfirsthead
+\toprule
+Area & At mid-evaluation & End of FYP-1 & Reason\\
+\midrule
+\endhead
+Motion model & One GRU, 403,263 parameters, 21 by 3 expression offsets, no emotion input & \texttt{BehaviourNet}, 1.36 M parameters, two branches, 69 values including head pose, emotion and intensity input & Iteration 2 needs emotion and head motion in the same causal model\\
+Speech features & WavLM-base-plus layer 9, 52.5 ms future context & WavLM-base-plus layer 6, 80 ms future context, computed per frame in the live engine & Layer and window chosen by measurement; one definition for training and serving\\
+Training data & 1,716 neutral clips, later 9,649 clips with level-1 speech & 16,988 clips of five emotions at levels 1--3, 43 actors, actor-disjoint split & Emotion branch needs every emotion and intensity level\\
+Loss & L1 with a frozen sync expert & L1, frame differences and concordance correlation \cite{ccc}; half of training on degraded microphone-like audio & Mouth amplitude was 40\% of real; real microphones degraded accuracy\\
+Renderer use & PyTorch, 256 by 256 output, lip and eye keypoints & TensorRT fp16, 512 by 512, all 63 expression coordinates & 25 FPS target; brows and cheeks carry emotion\\
+Processing & 160--320 ms chunks producing an MP4 file & Per-frame live streaming to the browser, MP4 export only for audio-file takes & The mid-evaluation version reached 15.6 FPS on an L4 and its paced p95 latency grew to 8.9 s\\
+Output & MP4 download & H.264 video over a WebSocket, adaptive jitter buffer, voice on the picture's timeline & Live interaction\\
+Interface & Seven-page React interface run locally with a proxy & Lovable-designed product interface served from Modal, plus a diagnostics client & One public address; supervisor can open it without setup\\
+Deployment & FastAPI on a Modal CPU container and a GPU worker & CPU front end and an on-demand GPU engine that stops 120 s after its last request & GPU cost while browsing\\
+Portrait handling & One-face check and crop & Lip retargeting for open mouths, per-portrait mouth calibration, speech-driven head motion & Results were poor on portraits other than the team's own\\
+\bottomrule
+\end{longtable}
+}
+
+\section{Domain Model}\label{sec:5.6}
+Figure~\ref{fig:domain} shows the main entities. A \texttt{Session} records the portrait and voice consents, uses one \texttt{Portrait} (its cached appearance and mouth calibration) and keeps one \texttt{MotionState}, the recurrent state of the behaviour model. During the session it receives AudioChunks and EmotionCommands, each command applying from a given frame, and produces watermarked Frames. \texttt{SessionStats} are sent to the browser once a second. On the training side, the \texttt{Manifest} lists every \texttt{MeadClip} with its actor, emotion, intensity and split.
+
+\diagramfig{fig5_2_domain_model}{0.98\textwidth}{Domain model of the EmoStream system.}{fig:domain}
+
+\section{Data Design}\label{sec:5.7}
+The raw MEAD archives are kept on a read-only cloud volume; everything made from them is written to a separate volume, and model weights to a third one. A survey of the archives found 16,993 front-view clips from 43 actors, covering the five emotions at intensity levels 1 to 3. Validation rejected five clips (four with no audio stream and one unreadable file), which left 16,988. The split is by actor and fixed by a seed (\texttt{SPLIT\_SEED} 20261114), as Table~\ref{tab:5-splits} shows. The test actors are packed separately, and no training or selection code loads them.
+
+{\footnotesize\setlength{\parskip}{0pt}
+\begin{longtable}{@{}L{0.10\textwidth}@{\hspace{8pt}}L{0.46\textwidth}@{\hspace{8pt}}L{0.10\textwidth}@{\hspace{8pt}}L{0.08\textwidth}@{\hspace{8pt}}L{0.14\textwidth}@{}}
+\caption{Actor-disjoint MEAD split}\label{tab:5-splits}\\
+\toprule
+Split & Actors & Clips & Hours & Use\\
+\midrule
+\endfirsthead
+\toprule
+Split & Actors & Clips & Hours & Use\\
+\midrule
+\endhead
+Train & 33 actors & 13,057 & 15.64 & Fitting\\
+Validation & 4: M005, M024, W026, W035 & 1,589 & 1.97 & Model and setting choice; all reported results\\
+Test & 6: M023, M029, M039, W009, W024, W036 & 2,342 & 2.91 & Untouched until FYP-2\\
+\bottomrule
+\end{longtable}
+}
+
+For every clip, preprocessing extracted the LivePortrait motion at 25 FPS from a fixed face crop, along with the speech features. This took 7.1 GPU-hours on Tesla T4 containers. For 13 actors the audio and video files in MEAD are numbered differently, so a content-verified map pairs each video with its audio. Targets are changes from each actor's neutral rest pose, which is the median of the first frames of their neutral clips. For phoneme-level evaluation and supervision, 6,336 clips were transcribed with Whisper large-v3 and aligned with a CTC aligner. Figure~\ref{fig:data} shows the flow.
+
+\diagramfig{fig5_3_data_flow}{0.98\textwidth}{MEAD data pipeline from raw archives to training packs.}{fig:data}
+
+\section{Process / Behavior Design}\label{sec:5.8}
+Figure~\ref{fig:seq} follows one live session. The browser opens the WebSocket, sends \texttt{start} and the portrait, and waits for \texttt{ready} before it opens the microphone. After that, audio and frames flow in both directions and statistics arrive once a second; each emotion change is acknowledged with the frame it applies from.
+
+\diagramfig{fig5_4_sequence}{0.98\textwidth}{Sequence of a live session.}{fig:seq}
+
+The emotion timeline has three states (Figure~\ref{fig:state}). In the steady state the target emotion is applied as it is. A change starts a 10-frame transition in which the old and new emotion vectors are cross-faded; another change during the fade starts a new fade from the current blend. Separately, a pause of at least 280 ms moves the mouth to its relaxed silent rest until speech starts again.
+
+\diagramfig{fig5_5_state}{0.80\textwidth}{States of the emotion timeline and the pause rest.}{fig:state}
+
+Figure~\ref{fig:activity} shows the activity flow from portrait upload and consent, through portrait preparation and calibration, to the per-frame loop of features, motion, natural motion, rendering, watermarking and encoding.
+
+\diagramfig{fig5_6_activity}{0.62\textwidth}{Activity flow of session setup and the live loop.}{fig:activity}
+
+\section{Deployment Design}\label{sec:5.9}
+The system is deployed as one Modal application, \texttt{emostream-v2-live}, with two functions (Figure~\ref{fig:deploy}). The \texttt{web} function runs on a quarter of a CPU core with 512 MB of memory and serves the product interface at \texttt{/}, the diagnostics client at \texttt{/diagnostics/} and \texttt{/api/info}. The \texttt{engine} function runs on one NVIDIA L40S with at most one container, reads the checkpoints from the \texttt{emostream-v2-models} volume, and stops 120 s after its last request. Before deployment, \path{scripts/build_frontends.sh} builds both clients with one build identifier, and the server refuses pages from an older build.
+
+\diagramfig{fig5_7_deployment}{0.90\textwidth}{Deployment of EmoStream on Modal.}{fig:deploy}

@@ -1,0 +1,181 @@
+\chapter{Iteration 2: Emotion through Face, Eyes and Head (M2 and M3)}\label{ch:it2}
+
+\section{Iteration Objectives}\label{sec:7.1}
+Iteration 2 delivers modules M2 and M3. The user picks one of five emotions (neutral, happy, sad, angry, surprised) and an intensity from 0 to 1. The face, brows and head must show that emotion whatever emotion is in the voice, intensity 0 must be exactly neutral, changes during speech must be smooth, and the lip synchronization from Iteration 1 must be kept. At the mid-evaluation the supervisor asked for the emotion work to be completed in this iteration.
+
+\section{Selected Use Cases / Features}\label{sec:7.2}
+The iteration implements UC3 (select emotion and intensity), UC4 (change emotion during speech) and the emotional part of UC2. The features are the emotion branch of \texttt{BehaviourNet} with its lip gate, the emotion timeline with a transition gate, emotion-dependent head pose, scheduled and phrase-end blinks, and a speech-driven natural motion layer with emotion styles.
+
+\section{Design}\label{sec:it2-design}
+Figure~\ref{fig:behaviour} shows the behaviour model. The emotion command is a five-slot vector: the slot of the selected emotion holds the intensity and the neutral slot holds $1 - \text{intensity}$. A small network maps this vector and the intensity to 32 values. These are joined with the projected speech features and passed to a GRU of 192 units. The emotion branch outputs a 63-value expression residual and a 6-value head-pose residual.
+
+\diagramfig{fig6_1_behaviour_model}{0.92\textwidth}{\texttt{BehaviourNet}: articulation branch, emotion branch and region gate.}{fig:behaviour}
+
+Four rules keep emotion and articulation apart.
+\begin{itemize}
+\item The output of the emotion branch is multiplied by the intensity, so intensity 0, or the neutral class, gives exactly the articulation output. Intensity is also an input, so the response does not have to be linear.
+\item The expression residual goes through a learned gate for each coordinate. On the coordinates of the six lip keypoints the gate is capped at 0.35, so an emotion can shape the mouth into a smile or a frown but cannot replace the articulation.
+\item The two branches are trained on separated targets. The articulation branch learns from targets with each clip's fixed emotional offset removed; the emotion branch learns the full target while the articulation output is held fixed. Without this, the articulation branch could read the emotion from the voice, and the explicit control would have nothing left to do. Joint training is kept as an ablation.
+\item At inference the emotion branch is scaled by 1.5. The 33 training actors each act an emotion in their own way, and averaging over them makes the regression shrink the expression to 29--47\% of the real level-3 strength. The scale brings it to about 45--70\% without distorting the face.
+\end{itemize}
+
+The engine's \texttt{EmotionTimeline} holds a target emotion and intensity for every frame. A change takes effect from the next frame that has not been generated yet, and the engine replies with that frame number. A transition gate cross-fades the old and new emotion vectors over 10 frames (400 ms). If another change arrives during a fade, the new fade starts from the current blend, and the latest command wins. Frames that are already generated are never changed, and the GRU state carries over the change.
+
+\subsection{Eyes and Head}\label{sec:it2-natural}
+Head pose comes from two parts of the model, a speech-driven part on the articulation branch and an emotion part on the emotion branch, plus a rule-based layer in the engine (\path{emostream/engine/natural_motion.py}). The model's pose is a regression average, so in renders the head moved less than real MEAD speakers (head-centre variation 0.013 against 0.031 eye-distances; roll 0.20$^\circ$ against 0.34$^\circ$), even though MEAD speakers were asked to keep still. The natural motion layer uses only the audio the engine already has, so it adds no delay:
+\begin{itemize}
+\item nods on stressed syllables, found as onsets in the loudness envelope;
+\item slow head drift and small re-orientations at the start of each phrase, and breathing sway in pauses;
+\item emotion styles: happy, surprised and angry move more, and sad moves less and looks slightly down;
+\item a blink at the end of each phrase, in addition to the renderer's 15-frame blink template every 2.4 to 4 s.
+\end{itemize}
+Head rotation is limited to 5$^\circ$ pitch, 6$^\circ$ yaw and 3.5$^\circ$ roll; renders at 8$^\circ$ were checked for artefacts. Brows and the upper face are driven by the full-face keypoint path. Gaze is not modelled, so the eyes look at the camera.
+
+\section{Implementation}\label{sec:7.4}
+The emotion branch and gate are in \path{emostream/models/behaviour_net.py}, the separated targets in \path{emostream/training/data.py}, the timeline and transition gate in \path{emostream/engine/emotion.py}, and the per-frame use of emotion, blinks and natural motion in \path{emostream/engine/behaviour_emostream.py}. The environment variable \texttt{EMOSTREAM\_EMOTION\_GAIN} sets the emotion gain, and \texttt{EMOSTREAM\_NATURAL} sets the strength of the natural motion layer. The product interface sends emotion changes during a session and shows the acknowledged frame (\path{web/src/}).
+
+\section{Results}\label{sec:it2-results}
+All results are on the four validation actors. Emotion is scored by an HSEmotion classifier (\texttt{enet\_b2\_8}) \cite{hsemotion} on 12 frames from each of 80 clips (16 per emotion), and identity by the ArcFace \cite{arcface} similarity between the portrait and the generated frames. The classifier scores 0.73 on real MEAD video, so this is also the classifier's ceiling. With 16 clips per class, one clip changes class recall by 6 points, and differences below about 0.05 in macro-F1 are noise.
+
+\needspace{8\baselineskip}
+\subsection{Recognisability}
+{\footnotesize\setlength{\parskip}{0pt}
+\begin{longtable}{@{}L{0.27\textwidth}@{\hspace{5pt}}L{0.08\textwidth}@{\hspace{5pt}}L{0.08\textwidth}@{\hspace{5pt}}L{0.07\textwidth}@{\hspace{5pt}}L{0.06\textwidth}@{\hspace{5pt}}L{0.07\textwidth}@{\hspace{5pt}}L{0.10\textwidth}@{\hspace{5pt}}L{0.08\textwidth}@{}}
+\caption{Emotion recognisability and identity on rendered validation video}\label{tab:7-emotion}\\
+\toprule
+Configuration & Macro-F1 & Neutral & Happy & Sad & Angry & Surprised & ArcFace\\
+\midrule
+\endfirsthead
+\toprule
+Configuration & Macro-F1 & Neutral & Happy & Sad & Angry & Surprised & ArcFace\\
+\midrule
+\endhead
+Real MEAD video & 0.734 & 0.48 & 0.84 & 0.86 & 0.68 & 0.81 & 0.754\\
+Ditto baseline & 0.212 & 0.12 & 0.55 & 0.23 & 0.16 & 0.00 & 0.955\\
+\texttt{reg} (15 Nov) & 0.651 & 0.40 & 0.58 & 0.86 & 0.65 & 0.77 & 0.930\\
+\texttt{it\_ccc\_la2}, gain 1.5 (16 Nov) & 0.811 & 0.67 & 0.74 & 0.83 & 0.88 & 0.93 & 0.883\\
+\texttt{ph\_aug}, gain 1.5 (17 Nov) & 0.777 & -- & -- & -- & -- & -- & 0.876\\
+Deployed (2 Dec) & 0.708 & 0.40 & -- & -- & -- & -- & 0.870\\
+\bottomrule
+\end{longtable}
+}
+
+Per-class scores were not reported for the last two rows except neutral.
+
+\subsection{Why the Deployed Score Is Lower}
+Mouth calibration (Section~\ref{sec:it1-calibration}) at first lowered emotion F1 from 0.777 to 0.661. Neutral speech was read as happy in 8 of 16 clips and as angry in 4, because a speaking rest held open up to a lip ratio of 0.31, with the teeth showing, looks like a smile. The team measured each change on its own and then swept a cap on the speaking rest (Table~\ref{tab:7-cap}).
+
+{\footnotesize\setlength{\parskip}{0pt}
+\begin{longtable}{@{}L{0.36\textwidth}@{\hspace{6pt}}L{0.12\textwidth}@{\hspace{6pt}}L{0.12\textwidth}@{\hspace{6pt}}L{0.10\textwidth}@{\hspace{6pt}}L{0.18\textwidth}@{}}
+\caption{Emotion against mouth calibration: sweep of the speaking-rest cap}\label{tab:7-cap}\\
+\toprule
+Configuration & Emotion F1 & Neutral F1 & ArcFace & Pressed vowels (12 portraits)\\
+\midrule
+\endfirsthead
+\toprule
+Configuration & Emotion F1 & Neutral F1 & ArcFace & Pressed vowels (12 portraits)\\
+\midrule
+\endhead
+\texttt{ph\_aug} (17 Nov) & 0.777 & -- & 0.876 & 65\%\\
++ head motion only & 0.823 & 0.72 & 0.874 & --\\
++ mouth calibration only & 0.669 & 0.22 & 0.866 & --\\
+Both, no cap & 0.661 & 0.22 & 0.866 & 5\%\\
+Both, cap 0.12 & 0.720 & 0.40 & 0.881 & 26\%\\
+Both, cap 0.15 & 0.720 & 0.40 & 0.876 & 16\%\\
+Both, cap 0.18 & 0.708 & 0.40 & 0.871 & 7\%\\
+Both, cap 0.21 (deployed) & 0.708 & 0.40 & 0.870 & 6\%\\
+\bottomrule
+\end{longtable}
+}
+
+A cap of 0.21 is the most open rest that still meets the 0.70 target. The higher F1 with head motion alone comes with the old closed mouth, which the classifier rewards as neutral but which pressed the lips on other portraits. The deployed configuration keeps both fixes and gives up some emotion score: 0.708 is above the 0.70 target, but only just.
+
+\subsection{Independence from the Voice}
+If the face only copied the emotion in the voice, the selection would have nothing to do. Table~\ref{tab:7-cross} shows rendered clips where the voice carried any of the five emotions and the selection was fixed (one clip per actor per voice emotion, gain 1.0, model \texttt{it\_ccc\_la2}).
+
+{\footnotesize\setlength{\parskip}{0pt}
+\begin{longtable}{@{}L{0.30\textwidth}@{\hspace{8pt}}L{0.36\textwidth}@{}}
+\caption{Selected emotion recognised against voices of all five emotions}\label{tab:7-cross}\\
+\toprule
+Selected emotion & Recognised as selected\\
+\midrule
+\endfirsthead
+\toprule
+Selected emotion & Recognised as selected\\
+\midrule
+\endhead
+Happy & 20 of 20\\
+Angry & 17 of 20\\
+Sad & 15 of 20\\
+Surprised & 11 of 20\\
+Neutral & 5 of 20 (9 read as happy)\\
+\bottomrule
+\end{longtable}
+}
+
+In motion space, over all 25 combinations of voice and selected emotion, the predicted expression follows the selection: the similarity of each selected emotion to the real offset is almost the same for every voice. With neutral selected and an emotional voice, about a quarter (23--26\%) of the voice's emotion still reaches the face.
+
+\subsection{Intensity}
+Table~\ref{tab:7-intensity} projects the predicted expression onto the real emotion direction, as a share of the real level-3 expression (neutral voice, motion space, gain 1.0).
+
+{\footnotesize\setlength{\parskip}{0pt}
+\begin{longtable}{@{}L{0.20\textwidth}@{\hspace{8pt}}L{0.10\textwidth}@{\hspace{8pt}}L{0.10\textwidth}@{\hspace{8pt}}L{0.10\textwidth}@{\hspace{8pt}}L{0.10\textwidth}@{\hspace{8pt}}L{0.10\textwidth}@{}}
+\caption{Response to intensity (share of real level-3 expression)}\label{tab:7-intensity}\\
+\toprule
+Emotion & 0 & 0.25 & 0.5 & 0.75 & 1.0\\
+\midrule
+\endfirsthead
+\toprule
+Emotion & 0 & 0.25 & 0.5 & 0.75 & 1.0\\
+\midrule
+\endhead
+Happy & 0.000 & 0.069 & 0.167 & 0.276 & 0.379\\
+Sad & 0.000 & 0.122 & 0.228 & 0.320 & 0.405\\
+Angry & 0.000 & 0.130 & 0.253 & 0.368 & 0.473\\
+Surprised & 0.000 & 0.057 & 0.118 & 0.197 & 0.292\\
+\bottomrule
+\end{longtable}
+}
+
+The response is monotonic, close to linear, and exactly zero at intensity 0. Intensities in between were checked in motion space only; they have not been rendered and classified.
+
+\subsection{Lip Sync under Emotion}
+For the same audio, the lip motion with an emotion selected correlates with the lip motion rendered as neutral at 0.98 (happy), 0.99 (sad), 0.99 (angry) and 0.88 (surprised). Surprise changes the lips more, because a surprised mouth is open by itself. On rendered video the mouth-opening correlation with real clips is the same at gain 1.0 and 1.5 (0.57 and 0.58). Raising the lip cap from 0.35 to 0.7 or 1.0 made no measurable change, so the cap is not what limits the expression.
+
+\subsection{Transitions}
+On scripted emotion switches in motion space (model \texttt{reg}, validation actor M005), the boundary jerk with a hard switch was 2,662--2,703. A 5-frame fade reduced it by 75.4\%, the default 10-frame fade by 84.2\%, and a 15-frame fade by 85.5\%. The engine uses the 10-frame window (400 ms) by default. This was not measured again for later checkpoints, because the gate is part of the engine, not the model.
+
+\subsection{Upper Face and Head}
+With the concordance loss, upper-face movement rose from 0.39 to 0.84 of real, and head-rotation variation from 0.25--0.40 to about 0.80 of real (model \texttt{it\_ccc\_la2}, validation actors). Table~\ref{tab:7-head} shows the effect of the natural motion layer on the 12 portraits.
+
+{\footnotesize\setlength{\parskip}{0pt}
+\begin{longtable}{@{}L{0.30\textwidth}@{\hspace{8pt}}L{0.30\textwidth}@{\hspace{8pt}}L{0.30\textwidth}@{}}
+\caption{Head motion before and after the natural motion layer (12 portraits)}\label{tab:7-head}\\
+\toprule
+Voice & Head-centre variation (eye distances) & Head roll (standard deviation)\\
+\midrule
+\endfirsthead
+\toprule
+Voice & Head-centre variation (eye distances) & Head roll (standard deviation)\\
+\midrule
+\endhead
+Team member's recording & 0.013 $\rightarrow$ 0.041 & 0.20$^\circ$ $\rightarrow$ 0.75$^\circ$\\
+W026 & 0.027 $\rightarrow$ 0.048 & 0.28$^\circ$ $\rightarrow$ 0.58$^\circ$\\
+M024 & 0.021 $\rightarrow$ 0.040 & 0.28$^\circ$ $\rightarrow$ 0.46$^\circ$\\
+Real MEAD speakers & 0.031 & 0.34$^\circ$\\
+\bottomrule
+\end{longtable}
+}
+
+Mouth measurements were unaffected by the layer (team member's voice: 5\% pressed vowels, mouth error 0.064).
+
+\section{Iteration Outcome and Limitations}\label{sec:7.6}
+Iteration 2 is complete. In the deployed configuration the selected emotion is recognized at macro-F1 0.708, close to the classifier's 0.73 on real video and far above Ditto's 0.21. It works against a mismatched voice for four of the five emotions, intensity changes continuously from exactly neutral, transitions are smooth, lip motion is kept, and the head moves at about the level of a real speaker. The limitations are:
+\begin{itemize}
+\item Blinks are scheduled and gaze is fixed on the camera; no learned eye model exists yet.
+\item Expressions are weaker than real acted level-3 expressions, even with the 1.5 gain.
+\item Neutral is the hardest class; with an emotional voice about a quarter of the voice's emotion leaks into a neutral face.
+\item ``Angry'' partly reads as worried, with raised inner brows, on at least one portrait.
+\item Head motion is rule-based and driven by loudness; whether nods fall at the right moments has not been evaluated.
+\item No human has rated recognisability or naturalness, and the rendered intensity sweep has not been done.
+\end{itemize}

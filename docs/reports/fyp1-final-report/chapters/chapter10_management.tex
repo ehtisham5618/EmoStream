@@ -1,0 +1,132 @@
+\chapter{Project Management and Development Evidence}\label{ch:management}
+
+\section{Work Completed}\label{sec:10.1}
+At the end of FYP-1 the team has: a validated MEAD subset of 16,988 clips with an actor-disjoint split; a measured comparison of four released talking-head models; a trained causal behaviour model with articulation and emotion branches; an engine that renders 512 by 512 frames at 25 FPS on an L40S, with mouth calibration, an emotion timeline, natural head motion and blinks; a live browser transport with H.264, pacing and a jitter buffer; a product interface connected to the engine; an on-demand cloud deployment; evaluation tools for lip sync, emotion, identity, mouth shape and phonemes; 112 Python tests and two client test suites; a browser end-to-end check; and CI/CD workflows that run on every push and pass. Iterations 1 and 2 are complete and the live-system part of Iteration 3 is in place, which is more than the 60\% implementation the handbook expects at this stage.
+
+\section{Work Remaining}\label{sec:10.2}
+In FYP-2 the team still has to add the text-to-speech and voice-reply input streams, a learned gaze and blink model, a single evaluation on the six test actors, a blinded human rating study, measurements on the RTX 4050, a baseline comparison on equal inputs, a five-minute browser session and the identity-drift measurement (Chapter~\ref{ch:fyp2}).
+
+\needspace{8\baselineskip}
+\section{Individual Responsibilities and Contributions}\label{sec:10.3}
+{\footnotesize\setlength{\parskip}{0pt}
+\begin{longtable}{@{}L{0.16\textwidth}@{\hspace{8pt}}L{0.76\textwidth}@{}}
+\caption{Contribution of each team member in FYP-1}\label{tab:10-contrib}\\
+\toprule
+Member & Contribution\\
+\midrule
+\endfirsthead
+\toprule
+Member & Contribution\\
+\midrule
+\endhead
+M. Nade Ali (23I-0116) & MEAD data pipeline: read-only survey of the raw archives, clip validation, manifest and actor-disjoint splits, preprocessing of motion targets and speech features, content-verified audio pairing for 13 actors, phoneme labels. Evaluation: rendered-video evaluation with SyncNet, the emotion classifier and ArcFace; mouth, jaw and phoneme-level metrics; the 12-portrait generalization study.\\
+Ehtisham Abid (23I-0091) & Behaviour model: \texttt{BehaviourNet} design and training, emotion branch and lip gate, separated training targets. Articulation experiments: concordance loss, look-ahead, WavLM features, phoneme supervision, closure weighting and degraded-audio training, leading to the live model \texttt{ph\_aug}. Emotion evaluation in motion space: cross-conditioning, intensity response and articulation preservation.\\
+Abdul Mateen (23I-2511) & Engine and runtime: TensorRT renderer integration, full-face keypoint path, emotion timeline and transition gate, mouth calibration, natural motion layer. Live system: WebSocket protocol, H.264 transport, pacing, browser playback and synchronized voice. Deployment on Modal with the CPU front end and on-demand engine. Integration of the Lovable product interface. CI/CD with GitHub Actions. This report and the poster.\\
+\bottomrule
+\end{longtable}
+}
+
+\section{Repository and Version Control Evidence}\label{sec:repo}
+{\sloppy The implementation is at \url{https://github.com/ehtisham5618/EmoStream}. It has three branches: \texttt{master}, with the first complete system; the articulation and emotion work in \texttt{iteration/animation-quality}; and \texttt{iteration/lovable-ui-integration}, the default branch, with the product interface and the work of 2 December. The reviewed snapshot is commit \texttt{4e2736c} of 2 December 2026; commit \texttt{9fc509e} of 5 December adds only the CI/CD workflows. Every experiment has a dated record in \path{docs/experiments/}, \path{docs/evaluation/} or \path{docs/iterations/current_iteration/} that states the GPU, input, command, raw numbers and what was not measured; raw result files are in \path{docs/evaluation/data/}. Checkpoints, datasets and generated media are kept on Modal volumes, and \path{.gitignore} keeps them out of Git. The repository layout and setup steps are in Appendix~\ref{app:setup}.\par}
+
+\needspace{8\baselineskip}
+\section{Milestones and Commit Evidence}\label{sec:10.5}
+{\footnotesize\setlength{\parskip}{0pt}
+\begin{longtable}{@{}L{0.14\textwidth}@{\hspace{8pt}}L{0.12\textwidth}@{\hspace{8pt}}L{0.66\textwidth}@{}}
+\caption{Milestones in the repository history}\label{tab:10-milestones}\\
+\toprule
+Date & Commit & Milestone\\
+\midrule
+\endfirsthead
+\toprule
+Date & Commit & Milestone\\
+\midrule
+\endhead
+15 Nov 2026 & \texttt{ed1e520} & First complete system: engine, behaviour model \texttt{reg}, backend, diagnostics client, evaluation\\
+16 Nov 2026 & \texttt{5a86f0d} & Fuller articulation, emotion strength, paced browser playback\\
+16 Nov 2026 & \texttt{cd610cf} & H.264 live transport, adaptive jitter buffer, voice on the picture's timeline\\
+17 Nov 2026 & \texttt{a0dab5b} & Startup reliability fixes and warm-up session\\
+17 Nov 2026 & \texttt{aeadb7c} & Live model \texttt{wl\_base} with WavLM features\\
+17 Nov 2026 & \texttt{e65b66e} & Content-verified MEAD audio pairing\\
+17 Nov 2026 & \texttt{b3941c7} & Phoneme-level evaluation pipeline\\
+17 Nov 2026 & \texttt{bff70c4} & Live model \texttt{ph\_aug}\\
+17 Nov 2026 & \texttt{b05c889} & Product interface connected to the engine\\
+17 Nov 2026 & \texttt{f932a8a} & Audio-file input with MP4 export\\
+2 Dec 2026 & \texttt{44ba5d2} & CPU front end and on-demand GPU engine\\
+2 Dec 2026 & \texttt{2f0bab1} & Per-portrait mouth calibration and natural head motion\\
+2 Dec 2026 & \texttt{4e2736c} & Final speaking-rest cap 0.21; figures for the deployed engine\\
+5 Dec 2026 & \texttt{9fc509e} & GitHub Actions CI and CD workflows\\
+\bottomrule
+\end{longtable}
+}
+
+\section{Tools and Tool-Assisted Development}\label{sec:10.6}
+For the engine and server the project uses Python, PyTorch, TensorRT, ONNX Runtime, Hugging Face Transformers, PyAV and FastAPI. The clients use React, TypeScript, Vite, TanStack Start and Tailwind CSS. Testing uses pytest, Vitest, Playwright-driven Chromium, ESLint and TypeScript. Modal provides GPUs, storage and hosting, and Git, GitHub and GitHub Actions are used for version control and CI/CD. This report is written in LaTeX.
+
+The team used three generative-AI tools, and Form 13 records each use (Appendix~\ref{app:form13}). Claude Code was a coding assistant for implementation, experiment scripts and analysis; the team decided what to build, reviewed and ran the code, and checked every reported number against the run that produced it. Lovable was used to design the product interface, which the team then connected to the engine and tested. Claude helped draft and edit this report from the team's repository records, and the team checked the facts against the repository. No generative model is part of the EmoStream engine.
+
+\needspace{8\baselineskip}
+\section{External Components and Licences}\label{sec:external}
+{\footnotesize\setlength{\parskip}{0pt}
+\begin{longtable}{@{}L{0.28\textwidth}@{\hspace{8pt}}L{0.22\textwidth}@{\hspace{8pt}}L{0.42\textwidth}@{}}
+\caption{External components}\label{tab:10-external}\\
+\toprule
+Component & Licence & Use\\
+\midrule
+\endfirsthead
+\toprule
+Component & Licence & Use\\
+\midrule
+\endhead
+Ditto code, motion model and packaged LivePortrait weights (commit \texttt{c3e47ee}) & Apache-2.0 & Renderer at runtime; Ditto motion model as the baseline\\
+LivePortrait & MIT & Renderer design, lip retargeting, example portraits\\
+Face detector and landmark models bundled with Ditto & InsightFace model terms (non-commercial research) & Face crop and landmarks at runtime\\
+WavLM-base-plus; Ditto's streaming HuBERT & Their own licences & Speech features (HuBERT in earlier models)\\
+MEAD & Research use, per its authors & Training and validation; stays on a private volume\\
+SyncNet, HSEmotion, InsightFace ArcFace, Whisper, CTC aligner, espeak-ng & Their own licences & Evaluation and phoneme labels only\\
+\bottomrule
+\end{longtable}
+}
+
+The project is academic. A commercial deployment would need the face-analysis models to be replaced and the dataset terms to be reviewed.
+
+\needspace{8\baselineskip}
+\section{Risks and Mitigation}\label{sec:10.8}
+{\footnotesize\setlength{\parskip}{0pt}
+\begin{longtable}{@{}L{0.32\textwidth}@{\hspace{8pt}}L{0.12\textwidth}@{\hspace{8pt}}L{0.48\textwidth}@{}}
+\caption{Risks and mitigation}\label{tab:10-risks}\\
+\toprule
+Risk & Level & Mitigation\\
+\midrule
+\endfirsthead
+\toprule
+Risk & Level & Mitigation\\
+\midrule
+\endhead
+Results do not hold on the test actors & Medium & Test split untouched; evaluated once with the frozen system; validation results labelled as such\\
+RTX 4050 too slow for 25 FPS & Medium & Renderer is the cost; TensorRT engines and lower resolution are the levers; frame skipping keeps latency bounded on slower GPUs\\
+Cloud GPU cost and credit & Medium & On-demand engine; costs estimated before each batch; one profile already ran out\\
+Emotion F1 only just above target & Medium & Trade-off with mouth calibration documented; human ratings to judge recognisability\\
+Classifier is a weak judge of emotion & Medium & Its ceiling on real video is reported; human ratings in FYP-2\\
+Network delay from Pakistan to US-East & Low & Engine in a closer region; jitter buffer and pacing\\
+Licences of face models & Low & Academic use only; replacement listed for any commercial use\\
+\bottomrule
+\end{longtable}
+}
+
+\section{Security and Privacy Considerations}\label{sec:10.9}
+A session cannot start without consent for both the portrait and the voice, and the engine, the API and the client each enforce this. Every frame carries a visible ``AI-generated'' label that is added inside the engine. Uploaded portraits and audio are kept in memory or in a temporary file for the length of a request and then deleted; nothing is logged or stored. The microphone opens only after the engine is ready, and nothing is captured before that. There is no voice cloning, speech synthesis of other people or identity search. Service credentials stay in Modal, and the CD workflow refuses build artifacts that contain environment files or model weights.
+
+\section{Current Limitations}\label{sec:10.10}
+\begin{itemize}
+\item All quality numbers come from four validation actors that were used to choose models and settings; the six test actors have not been evaluated yet.
+\item No human has rated lip sync, emotion or naturalness.
+\item Speed was measured on L40S and A10G GPUs; the RTX 4050 target has not been tested.
+\item Lip-sync timing is moderate (mouth-opening correlation of 0.60, against 0.94 possible), and lip rounding is the weakest sound class.
+\item Blinks are scheduled and gaze is fixed; head motion is rule-based and driven by loudness.
+\item Expressions are weaker than real acted level-3 expressions; emotion F1 (0.708) is just above the target.
+\item Only the 512 pixel face crop moves; a portrait's own expression becomes its resting face (closed-lip smiles are not removed); large head turns have not been tested.
+\item Teeth show more often than in real speech on some faces.
+\item Image-quality metrics (FID, LPIPS) and the five-minute identity drift have not been measured.
+\item One live session per GPU worker; a cold start takes about 30 s.
+\end{itemize}

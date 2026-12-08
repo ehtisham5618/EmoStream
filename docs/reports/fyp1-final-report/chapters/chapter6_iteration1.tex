@@ -1,0 +1,118 @@
+\chapter{Iteration 1: Lip Synchronization Module (M1)}\label{ch:it1}
+
+\section{Iteration Objectives}\label{sec:6.1}
+Iteration 1 delivers module M1. The goal is a portrait whose lips and jaw follow live speech: prepare the MEAD data, train the articulation part of the behaviour model, drive the frozen renderer with it, and make the result hold on portraits that are not in the training data. At the mid-evaluation the supervisor found the lip sync not good enough, so most of the iteration was spent on articulation quality, measured on rendered video of the validation actors.
+
+\section{Selected Use Cases / Features}\label{sec:6.2}
+The iteration implements UC1 (enrol a portrait), the lip-motion part of UC2 (speak live), UC11 (prepare the dataset) and the evaluation side of UC10. The features delivered are: the MEAD pipeline with an actor-disjoint split; streaming speech features with a fixed 80 ms look-ahead; the articulation branch of \texttt{BehaviourNet}; the engine runtime that crops the portrait, builds its appearance once and renders 512 by 512 frames with all 63 expression coordinates; lip retargeting for open-mouthed photographs; per-portrait mouth calibration; and a relaxed rest mouth in pauses.
+
+\section{Design}\label{sec:6.3}
+Speech comes in as 16 kHz mono samples. For every 40 ms frame the engine takes a window of 1 s of past audio and 80 ms of future audio, runs WavLM-base-plus and keeps the layer-6 output (768 values). A linear projection with layer normalization maps it to 256 values. The articulation branch, two unidirectional GRU layers of 256 units, predicts the 63 expression offsets and a speech-driven head pose. Because only unidirectional recurrent layers are used, processing audio in chunks of any size gives the same result as processing it in one piece, as long as the hidden state is carried over; a unit test checks this, and so does the end of every training run. The model's own look-ahead is two feature frames, so the total algorithmic delay before compute is 200 ms.
+
+The engine adds the predicted change to the portrait's own motion and renders it with the TensorRT fp16 renderer. Ditto's stitcher keeps generated motion only on the lip and eye keypoints; the EmoStream path applies all 63 coordinates, so the jaw, cheeks and brows can move.
+
+\section{Implementation}\label{sec:6.4}
+The data pipeline has three Modal jobs. \path{mead_survey.py} reads the raw archives without changing them; \path{mead_manifest.py} extracts the level 2 and 3 clips, validates every clip and writes the actor-disjoint manifest; \path{mead_preprocess.py} computes motion targets and speech features and writes per-actor packs. Section~\ref{sec:5.7} gives the counts. The WavLM models are trained on the 12,247 clips of the training and validation actors whose audio was matched to video by content (11,008 training, 1,239 validation).
+
+Training (\path{modal/apps/train_behaviour.py}, \path{emostream/training/}) uses AdamW with a one-cycle schedule, batches of 64 five-second crops, dropout 0.3 and weight decay 0.01. The loss is L1 on the motion, L1 on frame-to-frame differences and, from the second model onward, a concordance-correlation term per clip and motion dimension, $1 - 2\,\mathrm{cov} / (\mathrm{var}_{pred} + \mathrm{var}_{real} + (\mu_{pred}-\mu_{real})^2)$, which is zero only when correlation, amplitude and offset all match. Dimensions that hardly move in a clip are left out, so the term cannot amplify noise. A run of 3,000 to 5,000 steps takes a few minutes on a Tesla T4, and the checkpoint is chosen on the validation actors.
+
+\section{Articulation Improvements}\label{sec:it1-articulation}
+The first complete model, \texttt{reg}, moved the mouth only 40\% as much as a real speaker. Table~\ref{tab:6-lineage} shows the models that followed; each one changed one thing and was kept only if the rendered validation video improved.
+
+{\footnotesize\setlength{\parskip}{0pt}
+\begin{longtable}{@{}L{0.13\textwidth}@{\hspace{6pt}}L{0.37\textwidth}@{\hspace{6pt}}L{0.42\textwidth}@{}}
+\caption{Model lineage in Iteration 1}\label{tab:6-lineage}\\
+\toprule
+Model & Change & Effect on rendered validation video\\
+\midrule
+\endfirsthead
+\toprule
+Model & Change & Effect on rendered validation video\\
+\midrule
+\endhead
+\texttt{reg} & First model: Ditto's streaming HuBERT features \cite{hubert}, L1 loss, dropout 0.3 & Mouth opening 0.40 of real, jaw 0.50; LSE-C 4.79\\
+\texttt{it\_ccc} & Concordance-correlation loss added & Mouth opening 0.67, jaw 0.72\\
+\texttt{it\_ccc\_la2} & Two frames (80 ms) of look-ahead & Mouth opening 0.72--0.78, jaw 0.78--0.87, mouth width 1.0; timing correlation 0.52 to 0.57; LSE-C 4.76 (not improved)\\
+\texttt{wl\_base} & WavLM-base-plus layer 6 instead of HuBERT, one feature definition for training and serving & Mouth opening $+0.036$, jaw $+0.034$, width $+0.058$ over \texttt{it\_ccc\_la2}, all with 95\% intervals above zero; server latency 216 ms median\\
+\texttt{ph\_aug} & Half of the training samples use features of degraded, microphone-like audio (gain, noise at 15--40 dB SNR, band limit, room echo) & LSE-C 5.08, LSE-D 9.15, a significant gain over \texttt{wl\_base} (LSE-C $+0.34$, 95\% interval $+0.09$ to $+0.61$); /p b m/ closure precision 0.72\\
+\bottomrule
+\end{longtable}
+}
+
+Two other ideas were tried on \texttt{wl\_base} and rejected. A training-only phoneme head on the articulation branch, using 6,336 phoneme-labelled clips, and an extra lip error on /p b m/ frames did not improve motion-space accuracy on their own. Combining all three changes (\texttt{ph\_all}) gave a SyncNet score similar to \texttt{ph\_aug} but smaller mouth and jaw movement, and emotion F1 fell to 0.694, below the 0.70 target. \texttt{ph\_aug} became the live model.
+
+As a check, real recorded MEAD motion was driven through the renderer. It reproduced 94\% of the real mouth opening with a timing correlation of 0.94. So the renderer is not what limits mouth amplitude; the remaining timing gap is in the behaviour model.
+
+\section{Mouth Handling on Any Portrait}\label{sec:it1-calibration}
+The model predicts lip motion relative to MEAD's rest mouth, which is slightly open. When this motion is added to a photograph's own mouth, it behaves differently on different faces. This caused two problems.
+
+The first showed up in the team's own browser sessions: a portrait with a wide-open mouth stayed open during pauses. The engine now closes any mouth with a lip ratio of 0.2 or more to a relaxed ratio of 0.15 before animation, using LivePortrait's lip-retargeting network (\path{emostream/engine/retarget.py}).
+
+The second showed up when the team tried other people's photographs: results were good on one portrait and poor on others. Measured on 12 portraits with three voices, the model's closing movements pressed the lips shut on closed-mouth photographs and kept them pressed through the vowels: 65\% of vowels on average, and 96--100\% on four of the portraits. One fixed rest opening could not fix this, because the same motion opened some faces and pressed others. The engine now calibrates each portrait when the session starts (\path{emostream/engine/mouth_calibration.py}):
+
+\begin{enumerate}
+\item The model's mean articulation for open vowels and for /p b m/ was measured once on the validation speakers and stored with the checkpoint.
+\item At registration both are rendered on the portrait. From the result the engine solves for two numbers, the rest opening (through the lip-retargeting network) and an articulation gain, so that /p b m/ reaches a lip ratio of 0.03 and open vowels reach 0.22. One more render confirms the result.
+\item A relaxed silent rest (ratio 0.06) is calibrated as well. In pauses of 280 ms or longer the engine fades to it, and it reopens about 80 ms before speech starts again.
+\end{enumerate}
+
+Calibration takes about 1.4 s, once per session. The speaking rest is limited to a lip ratio of 0.21; Section~\ref{sec:it2-results} explains why emotion needed this limit. Table~\ref{tab:6-calibration} shows the result.
+
+{\footnotesize\setlength{\parskip}{0pt}
+\begin{longtable}{@{}L{0.26\textwidth}@{\hspace{8pt}}L{0.30\textwidth}@{\hspace{8pt}}L{0.36\textwidth}@{}}
+\caption{Per-portrait mouth calibration on 12 portraits (final setting, rest capped at 0.21)}\label{tab:6-calibration}\\
+\toprule
+Voice & Vowels with pressed lips & Mouth error against real speakers, mean / worst portrait\\
+\midrule
+\endfirsthead
+\toprule
+Voice & Vowels with pressed lips & Mouth error against real speakers, mean / worst portrait\\
+\midrule
+\endhead
+Team member's recording (male, 26 s) & 65\% $\rightarrow$ 6\% & 0.136 / 0.165 $\rightarrow$ 0.069 / 0.115\\
+W026 (female, 8 s) & 75\% $\rightarrow$ 2\% & 0.140 / 0.161 $\rightarrow$ 0.075 / 0.117\\
+M024 (male, 8 s) & 69\% $\rightarrow$ 11\% & 0.134 / 0.158 $\rightarrow$ 0.071 / 0.113\\
+\bottomrule
+\end{longtable}
+}
+
+The 12 portraits were four MEAD validation actors, a team member's portrait, the face from a failed export, and six LivePortrait example images, including a child and two paintings. ``Pressed'' means an inner-lip gap below 0.03 at the centre of a vowel, measured from 106 landmarks per rendered frame with phoneme-aligned speech.
+
+\section{Lip-Synchronization Results}\label{sec:6.7}
+Table~\ref{tab:6-results} compares the deployed system with the Ditto baseline and real video on the validation actors. SyncNet \cite{syncnet} can score only the 42 validation clips that are long enough for its pipeline.
+
+{\footnotesize\setlength{\parskip}{0pt}
+\begin{longtable}{@{}L{0.34\textwidth}@{\hspace{6pt}}L{0.12\textwidth}@{\hspace{6pt}}L{0.15\textwidth}@{\hspace{6pt}}L{0.15\textwidth}@{\hspace{6pt}}L{0.12\textwidth}@{}}
+\caption{Lip synchronization on MEAD validation actors (rendered video)}\label{tab:6-results}\\
+\toprule
+Measure & Real video & Ditto baseline & \texttt{reg} (15 Nov) & Deployed (2 Dec)\\
+\midrule
+\endfirsthead
+\toprule
+Measure & Real video & Ditto baseline & \texttt{reg} (15 Nov) & Deployed (2 Dec)\\
+\midrule
+\endhead
+SyncNet LSE-C (higher is better) & 5.78 & 4.75 & 4.79 & 4.95\\
+SyncNet LSE-D (lower is better) & 8.69 & 9.17 & 9.18 & 9.28\\
+Mouth-opening amplitude, share of real & 1.0 & n/m & 0.40 & 0.87 (\texttt{ph\_aug}, 17 Nov)\\
+Mouth-opening timing correlation & 1.0 & n/m & 0.52 & 0.600 (\texttt{ph\_aug}, 17 Nov)\\
+/p b m/ closure precision & 1.0 & n/m & 0.67 & 0.72 (\texttt{ph\_aug}, 17 Nov)\\
+\bottomrule
+\end{longtable}
+}
+
+n/m: not measured. The deployed configuration is \texttt{ph\_aug} with mouth calibration and the natural motion layer. Its LSE-C is 0.13 lower than \texttt{ph\_aug} alone (5.08); the clip standard deviation is about 1.09, so the standard error of the mean is about 0.17 and the difference is within noise. The lip sync of the deployed system is close to the Ditto baseline and still below real video.
+
+\section{Tools, Frameworks and Technologies}\label{sec:6.8}
+Python, PyTorch and Modal (Tesla T4 for preprocessing and training, A10G for rendered evaluation, L40S for the live engine) were used throughout. The renderer runs from the Ditto repository at commit \texttt{c3e47ee} with its published TensorRT 8.6 engines. WavLM-base-plus is loaded through Hugging Face Transformers. Rendered evaluation uses SyncNet, landmark measurements from the renderer's 203-point and 106-point detectors, Whisper large-v3 \cite{whisper} with a CTC aligner for phoneme labels, and espeak-ng for phoneme transcriptions.
+
+\section{Demonstration Evidence}\label{sec:6.9}
+Figure~\ref{fig:studio-live} shows the deployed Studio with a portrait loaded and the engine ready. Side-by-side videos (real, earlier model, current model) and before-and-after videos of the mouth calibration were rendered for review. They are kept on the team's computer, because the repository rules do not allow generated media.
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=0.98\textwidth]{studio_live.png}
+\caption{EmoStream Studio on the deployed system: portrait enrolled, engine ready, emotion and intensity controls on the right.}\label{fig:studio-live}
+\end{figure}
+
+\section{Iteration Outcome}\label{sec:6.10}
+Iteration 1 is complete. The mouth and jaw now move at 72--98\% of a real speaker's amplitude (depending on the model and the measure), lip closures on /p b m/ are more precise, SyncNet improved significantly with \texttt{ph\_aug}, and per-portrait calibration made the result hold on 12 different portraits. Timing is still weak: the mouth-opening correlation with real video is 0.60, while the renderer allows 0.94. Lip rounding is the weakest sound class, and no human has rated the lip sync yet.

@@ -1,0 +1,44 @@
+\chapter{User Manual}\label{app:usermanual}
+
+EmoStream runs in a desktop browser with WebCodecs support (a recent Chrome or Edge). Open the deployed address,
+\begin{center}\small\url{https://abdulmat40--emostream-v2-live-web.us-east.modal.run}\end{center}
+and choose \emph{Open Studio}. Headphones are recommended if you want to hear the avatar's voice.
+
+\section*{Animating a portrait with your voice}
+\begin{enumerate}
+\item \textbf{Portrait.} Upload a photograph of one face looking at the camera, with a relaxed, closed mouth. Use \emph{Crop \& position} if the face is small. Tick the portrait consent: you confirm you have the right to animate this face.
+\item \textbf{Audio.} Choose \emph{Microphone}, or \emph{Audio file} to play a recording at speaking pace (useful on an unreliable network). Tick the voice consent. Optionally switch on \emph{Hear the avatar's voice}.
+\item \textbf{Emotion.} Pick neutral, happy, sad, angry or surprised, and set the intensity slider from 0 (subtle) to 100 (full).
+\item \textbf{Start.} The stage shows each preparation step. The first session after a quiet period waits for the GPU to start (about 30 s); later sessions start in about 4 s. The microphone opens only when the engine is ready.
+\item \textbf{Speak.} The avatar follows your voice. Change the emotion or intensity at any time; the face blends to the new emotion within 0.4 s. Use \emph{Pause} and \emph{Resume} as needed.
+\item \textbf{Stop.} An audio-file take stops by itself. \emph{Export} downloads the take as recorded in the browser; for an audio-file take, \emph{Export MP4} has the engine render a watermarked MP4 (first 180 s).
+\end{enumerate}
+
+\section*{Other pages}
+\emph{Overview} shows whether the engine is connected without starting a GPU. \emph{My Avatars} and \emph{Sessions} list the portraits and takes of the current browser tab. \emph{Analytics} shows recorded experiment figures, each with its model, date and hardware, and live charts from your own sessions. \emph{Models \& Performance} explains the processing chain. The telemetry drawer in the Studio shows frame rate, latency and voice-to-lips offset and can save a diagnostics file. A diagnostics client for testing is at \texttt{/diagnostics/}.
+
+\needspace{8\baselineskip}
+\section*{Messages and what to do}
+{\footnotesize\setlength{\parskip}{0pt}
+\begin{longtable}{@{}L{0.30\textwidth}@{\hspace{8pt}}L{0.64\textwidth}@{}}
+\caption{Common messages}\label{tab:app-messages}\\
+\toprule
+Message & Meaning and action\\
+\midrule
+\endfirsthead
+\toprule
+Message & Meaning and action\\
+\midrule
+\endhead
+Engine busy & Another session is running on the single GPU worker; try again after it ends.\\
+No face found & Use a clearer frontal photograph with one face.\\
+Page out of date & The site was updated; reload the page.\\
+Session too long & Sessions end after 15 minutes; start a new one.\\
+Connection lost & The network dropped; press Reconnect.\\
+Mouth was closed & The photograph had an open mouth; the engine closed it before animating.\\
+\bottomrule
+\end{longtable}
+}
+
+\section*{Safety}
+Every frame carries a visible ``AI-generated'' label. Uploaded portraits and audio are not stored. Do not animate a person without their permission, and do not use the output to pretend to be anyone.

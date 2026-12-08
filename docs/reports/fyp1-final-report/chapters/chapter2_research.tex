@@ -1,0 +1,292 @@
+\chapter{Research and Existing Solutions}
+
+\section{Research Method / Approach}\label{sec:2.1}
+
+We reviewed the literature from 2020 to 2026 on five topics: audio-driven talking-head and portrait animation, real-time and streaming generation, emotion-controllable talking faces, identity preservation in long videos, and datasets and metrics. Sources were the proceedings pages of CVPR, ICLR, AAAI and ICCV, journal pages, arXiv for preprints, and vendor pages for commercial systems. After the proposal defense we did a second search, as the committee asked: recent real-time and identity-preserving portrait animation, preferably peer-reviewed 2026 work. Peer-review status was checked on the venue's proceedings page or the publisher's page. A paper without such evidence is called a preprint. Seven peer-reviewed 2026 papers are used in this chapter: Xu et al. (CVPR 2026), StreamAvatar (CVPR 2026), PC-Talk (CVPR 2026), AUHead (ICLR 2026), READ (AAAI 2026), an identity-consistent portrait animation paper (Scientific Reports 2026) and FaceIt (Computer Graphics Forum 2026). For every work we recorded the input, whether it is causal, how emotion is controlled, the hardware used, the datasets and the limits the authors state. Commercial claims are treated as vendor claims. Speed, FID, FVD and lip-sync numbers from different papers cannot be compared directly, because splits, resolution, hardware and timing rules differ. Our own conclusions will be based on baselines rerun under one local protocol.
+
+
+\section{Existing Solutions / Products}\label{sec:2.2}
+
+\textbf{Commercial systems.}
+
+{\footnotesize\setlength{\parskip}{0pt}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.3095\textwidth}@{\hspace{8pt}}>{\raggedright\arraybackslash}p{0.3095\textwidth}@{\hspace{8pt}}>{\raggedright\arraybackslash}p{0.3095\textwidth}@{}}
+\caption{Commercial interactive avatar systems}\label{tab:2-2.2-1}\\
+\toprule
+System & What it offers & What is unavailable to this project\\
+\midrule
+\endfirsthead
+\toprule
+System & What it offers & What is unavailable to this project\\
+\midrule
+\endhead
+Keyframe Labs persona-1.5-live \cite{keyframe_site,keyframe_log} & Real-time photorealistic avatars, explicit emotion, image to avatar, about 180 ms advertised & Proprietary model; no public training data, accuracy figures or 6 GB results\\
+Tavus Phoenix \cite{tavus} & Single-image rendering with expressions, 134 ms claimed & Vendor benchmark only; no consumer-GPU evidence\\
+HeyGen LiveAvatar \cite{heygen} & WebRTC interactive avatars, first frames under 300 ms claimed & Hosted service; internals unavailable\\
+Synthesia Interactive Avatars \cite{synthesia} & Live listening and speaking layer for an external agent & Proprietary; no published latency or quality benchmark for this setting\\
+D-ID Visual Agents \cite{did} & Expressive real-time avatar service & Hosted black box; limited research control\\
+\bottomrule
+\end{longtable}
+}
+
+\textbf{Recent peer-reviewed work (2026).}
+
+{\footnotesize\setlength{\parskip}{0pt}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.2295\textwidth}@{\hspace{8pt}}>{\raggedright\arraybackslash}p{0.2295\textwidth}@{\hspace{8pt}}>{\raggedright\arraybackslash}p{0.2295\textwidth}@{\hspace{8pt}}>{\raggedright\arraybackslash}p{0.2295\textwidth}@{}}
+\caption{Peer-reviewed 2026 papers used in this review}\label{tab:2-2.2-2}\\
+\toprule
+Work & Venue & Main idea & Limit for this project\\
+\midrule
+\endfirsthead
+\toprule
+Work & Venue & Main idea & Limit for this project\\
+\midrule
+\endhead
+Xu et al. \cite{xu2026streamable} & CVPR 2026 & Causal video VAE with deep compression guided by reference images, plus a blockwise autoregressive generator; streams talking portraits of any length. Reports 42 FPS and more than 25 times faster generation than large diffusion portrait models. & Emotion control is not addressed in the abstract. The hardware behind the speed figure is not identified in the text we read.\\
+StreamAvatar \cite{sun2026streamavatar} & CVPR 2026 & Adapts a video diffusion model to real-time streaming with autoregressive distillation; Reference Sink for long-term stability; one-shot talking and listening behavior with gestures. & Focus is interaction and gestures. No user-selected emotion with smooth changes, and no 6 GB result.\\
+READ \cite{wang2026read} & AAAI 2026 & Highly compressed temporal VAE and an audio-to-video diffusion transformer with an asynchronous noise scheduler; real-time with stable metrics in long generation. & Emotion control is not addressed; not described as strictly causal.\\
+PC-Talk \cite{wang2026pctalk} & CVPR 2026 & Lip-audio alignment control and emotion control through implicit keypoint deformations, with emotion intensity and mixed emotions in different facial regions; evaluated on HDTF and MEAD; code and checkpoints are public and include LivePortrait components. & Not described as live or causal. It is the closest published design to ours and a baseline candidate.\\
+AUHead \cite{lyu2026auhead} & ICLR 2026 & An audio-language model predicts Action Unit sequences from speech, then an AU-driven diffusion model makes the video; evaluated on MEAD with a user study. & Two-stage diffusion design, not presented as streaming or resource-limited.\\
+Identity-consistent portrait animation \cite{ma2026identity} & Scientific Reports 2026 & Builds on Hallo with multi-source self-attention and a training-free temporal attention. Face cosine similarity 0.892 on HDTF. & Full model runs at 0.2006 FPS with 10.67 GB of GPU memory; the authors list error build-up in long videos and slow inference as limits.\\
+FaceIt \cite{dvoroznak2026faceit} & Computer Graphics Forum 2026 & Real-time identity-preserving portrait animation on a mobile GPU, driven by the user's own video. & Video-driven, not audio-driven, and no emotion label control.\\
+\bottomrule
+\end{longtable}
+}
+
+\textbf{Earlier foundations and baselines.}
+
+{\footnotesize\setlength{\parskip}{0pt}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.3095\textwidth}@{\hspace{8pt}}>{\raggedright\arraybackslash}p{0.3095\textwidth}@{\hspace{8pt}}>{\raggedright\arraybackslash}p{0.3095\textwidth}@{}}
+\caption{Earlier works that shaped the design}\label{tab:2-2.2-3}\\
+\toprule
+Work & Main idea & Remaining weakness for this project\\
+\midrule
+\endfirsthead
+\toprule
+Work & Main idea & Remaining weakness for this project\\
+\midrule
+\endhead
+Wav2Lip, 2020 \cite{wav2lip} & A lip-sync expert improves speech-to-mouth alignment. & Edits the mouth; does not give expressive streaming portrait motion.\\
+MEAD, 2020 \cite{mead} & Emotional talking-face data: 60 actors, 8 emotions, 3 intensities, 7 views. & Studio speech and limited identity diversity.\\
+SadTalker, 2023 \cite{sadtalker} & Predicts 3D motion coefficients from audio for a single image. & Offline; no live emotion transitions.\\
+EAT, 2023 \cite{eat} & Lightweight emotion adaptation of an emotion-agnostic talking-head model. & No live streaming, 6 GB or transition evidence.\\
+Frame-wise intensity, 2024 \cite{frameintensity} & Learns a continuous emotion direction and magnitude and predicts intensity from tone. & No low-memory real-time proof.\\
+VASA-1, 2024 \cite{vasa1} & Holistic facial dynamics in a face latent space; 512 by 512 online generation up to 40 FPS. & Weights and data pipeline are closed.\\
+LivePortrait, 2024 \cite{liveportrait} & Efficient portrait animation with implicit keypoints, stitching and retargeting. & Driven by motion or video, not by audio.\\
+MuseTalk, 2024 \cite{musetalk} & Single-step latent inpainting for dubbing; 30 FPS at 256 by 256 on a V100. & Needs source video frames; no explicit emotion.\\
+Ditto, 2024 \cite{ditto} & Identity-agnostic explicit motion space with streaming optimization. & No public evidence for emotion transitions or 6 GB.\\
+FLOAT, 2025 \cite{float} & Flow matching in a motion latent space; speech-driven emotion enhancement. & Not framed as causal live streaming on limited hardware.\\
+Teller, 2025 \cite{teller} & Autoregressive motion tokens with temporal refinement; up to 25 FPS. & Training and inference used data-centre GPUs.\\
+\bottomrule
+\end{longtable}
+}
+
+\textbf{Recent preprints (not peer reviewed; used only as context).}
+
+\begin{itemize}
+
+\item REST \cite{rest} adds an identity-context cache and streaming distillation for diffusion streaming. Training a large diffusion transformer is costly, and emotion control is not one of its goals.
+
+\item LeapTalk \cite{leaptalk} uses one-step distillation to reduce long-stream drift and reports 104 FPS at 512 by 512 on an A100, with a 1.3B backbone and no explicit emotion control.
+
+\item Xemo-Talker \cite{xemotalker} splits neutral speech motion from a lightweight emotion branch, which is direct evidence that lip-sync and emotion supervision can conflict. Its streaming transitions and 6 GB behavior are unverified.
+
+\item Gaussian EmoTalker \cite{gaussianemotalker} uses emotion-driven 3D Gaussian deformations but needs a reconstruction for each identity, so it is not one-image zero-shot.
+
+\item CETalk \cite{cetalk} controls 3D talking heads with continuous valence-arousal trajectories. It is not a photorealistic streaming system.
+
+\item C-MET \cite{cmet} transfers emotion while editing talking-face video on MEAD and CREMA-D, and it does not target live generation.
+
+\item Proxy Avatar Meets Low-Rank Caching \cite{proxyavatar}, from August 2026, uses a Gaussian emotion proxy avatar, one-shot retargeting and low-rank caching to aim at real-time one-shot emotion-controllable animation. A monthly digest of arXiv papers reports about 32 FPS on an RTX 4090. We have not verified that figure in the paper.
+
+\end{itemize}
+
+
+\section{Comparison of Existing Solutions}\label{sec:2.3}
+
+ The first table compares capabilities. The second compares EmoStream with the earlier FYP AvaTalks.
+
+{\footnotesize\setlength{\parskip}{0pt}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.19\textwidth}@{\hspace{8pt}}>{\raggedright\arraybackslash}p{0.20\textwidth}@{\hspace{8pt}}>{\raggedright\arraybackslash}p{0.20\textwidth}@{\hspace{8pt}}>{\raggedright\arraybackslash}p{0.31\textwidth}@{}}
+\caption{Capability comparison of selected systems}\label{tab:2-2.3-1}\\
+\toprule
+System & Streaming & Emotion control & Evidence relevant to EmoStream\\
+\midrule
+\endfirsthead
+\toprule
+System & Streaming & Emotion control & Evidence relevant to EmoStream\\
+\midrule
+\endhead
+StreamAvatar \cite{sun2026streamavatar} & Real-time stream & No user emotion control & Streaming quality, not target-device evidence.\\
+PC-Talk \cite{wang2026pctalk} & Not described as live & Explicit lip and emotion controls & Relevant emotion/lip-sync design.\\
+FaceIt \cite{dvoroznak2026faceit} & Real-time portrait animation & Not audio-driven & On-device identity preservation from video.\\
+Proxy Avatar \cite{proxyavatar} & Claims real-time generation & Explicit emotion control & Closest cited preprint; different model and evaluation setup.\\
+EmoStream (this work) & Live microphone stream, 200 ms algorithmic delay & Five emotions with intensity, changeable during speech & 25 FPS within 2.77 GiB on an NVIDIA L40S; emotion macro-F1 0.708 on validation actors; RTX 4050 not yet measured.\\
+\bottomrule
+\end{longtable}
+}
+
+Each published system covers only part of the problem. EmoStream combines live audio input with explicit emotion control; its target-device claim stays open until the RTX 4050 is measured.
+
+{\footnotesize\setlength{\parskip}{0pt}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.1815\textwidth}@{\hspace{8pt}}>{\raggedright\arraybackslash}p{0.1815\textwidth}@{\hspace{8pt}}>{\raggedright\arraybackslash}p{0.1815\textwidth}@{\hspace{8pt}}>{\raggedright\arraybackslash}p{0.1815\textwidth}@{\hspace{8pt}}>{\raggedright\arraybackslash}p{0.1815\textwidth}@{}}
+\caption{Comparison of EmoStream with AvaTalks}\label{tab:2-2.3-2}\\
+\toprule
+Area & AvaTalks & EmoStream & Overlap & Page in the AvaTalks report\\
+\midrule
+\endfirsthead
+\toprule
+Area & AvaTalks & EmoStream & Overlap & Page in the AvaTalks report\\
+\midrule
+\endhead
+Basic task & One image plus audio gives a lip-synced talking avatar & Same & High & pp. 4, 10-12\\
+Lip sync method & Wav2Lip & Trained behaviour model with a concordance loss, scored with SyncNet & Medium & pp. 12, 20, 33\\
+Head movement & Image-to-video model & Predicted head pose plus a speech-driven motion layer, drawn by a frozen LivePortrait renderer & Medium & pp. 12, 20\\
+Emotion & "Emotion filters" on text or voice & Facial emotion with intensity & Low & pp. 8, 10, 18\\
+How it runs & Offline step-by-step pipeline that ends in a finished video & Live stream: the browser sends 80 ms microphone chunks and receives H.264 video frame by frame & Different & pp. 14, 16, 27\\
+Audio handling & Whole script converted to speech, then lip-synced & 16 kHz mono audio processed per 40 ms frame with 80 ms of future context & Different & pp. 12, 27\\
+Emotion change & Not described during speech & Emotion and intensity can be changed while speaking; a 10-frame gate blends the change & Different & p. 18\\
+Main contribution & Chaining ready-made tools (GPT-3.5, text to speech, voice cloning, Wav2Lip, a presentation library) & A trained, causal behaviour model with separate articulation and emotion branches & Different & pp. 11-12, 19, 27\\
+Extra features & Login, slides, voice cloning, voice editor, Urdu & No login, slides, voice cloning or Urdu. Text-to-speech and spoken-reply inputs are planned as inputs to the same audio path & Different & pp. 4, 8-9, 13, 30\\
+Hardware goal & GPU power listed as a constraint, no target & At least 25 FPS in 6 GB & Different & p. 6\\
+Evaluation & No testing or evaluation section and no metrics & Metrics, MEAD split, unseen speakers, user study & Different & p. 3\\
+Research gap & Product-level problem, no stated research gap & Stated and bounded & Different & pp. 4-5\\
+\bottomrule
+\end{longtable}
+}
+
+AvaTalks is an integration project. EmoStream trains and ablates a new causal motion module under a fixed hardware limit. The overlap is the basic task of animating a portrait from audio. We do not add voice cloning, slide generation or login, because that would move the project toward AvaTalks. EmoStream's input-stream module (M4) can make its input audio from typed text or a spoken question using hosted services, but these streams feed the same audio-to-motion path; they are system integration, not part of the research claims or the model evaluation. The file we compared is the AvaTalks mid-term report dated 3 December 2023.
+
+\section{Limitations and Gaps}\label{sec:2.4}
+
+Public work has shown real-time portrait animation, streaming generation, emotion control, continuous intensity and long-video identity stability, mostly one at a time. The 2026 papers follow the same pattern. Xu et al. and StreamAvatar stream in real time but do not offer a user-selected emotion with smooth changes. PC-Talk gives precise emotion and lip control on a LivePortrait-style base but is not described as live or causal. AUHead and the identity-consistent animation paper reach their quality with heavy diffusion models, and the latter runs at 0.2 FPS. FaceIt is real-time on mobile hardware, but it is driven by video, not audio. The reviewed work does not show a reproducible single-image system that combines causal live audio, smooth user-controlled emotion changes during a stream, stable identity and lip sync, and real-time speed within a 6 GB consumer-GPU budget. The nearest claim is the August 2026 Proxy Avatar preprint, and we will check it against this gap before the defense. We do not claim real-time generation or identity preservation as the gap. The committee asked us to focus on causal audio processing, explicit emotion control, smooth emotion transitions, lip sync kept during emotion changes, and efficient execution on limited consumer hardware. A useful negative result is acceptable. The work stays valid if experiments clearly show why a target fails.
+
+\section{Proposed Solution}\label{sec:2.5}
+
+The proposed solution is an emotion adapter. It does not produce pixels. It predicts a compact facial motion representation for a frozen renderer.
+
+{\footnotesize\setlength{\parskip}{0pt}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.4697\textwidth}@{\hspace{8pt}}>{\raggedright\arraybackslash}p{0.4697\textwidth}@{}}
+\caption{Components of the proposed solution}\label{tab:2-2.5-1}\\
+\toprule
+Component & Purpose\\
+\midrule
+\endfirsthead
+\toprule
+Component & Purpose\\
+\midrule
+\endhead
+Neutral articulation branch & Predicts fast lip and jaw motion from causal audio features to protect lip sync.\\
+Emotion residual branch & Predicts slower eyebrow, cheek, eye, head-pose and expression changes from the emotion label, intensity and audio context.\\
+Region-aware fusion & Applies stronger emotion changes to upper-face and pose dimensions and limits disturbance to lip-critical dimensions.\\
+Transition gate & Blends the old and new emotion over a short, adjustable window and penalizes motion jumps at the change.\\
+Small temporal cache & Carries compact motion state across chunks without reprocessing the whole history.\\
+Frozen identity and rendering path & Caches identity once and keeps the large renderer fixed to cut training cost and identity drift.\\
+\bottomrule
+\end{longtable}
+}
+
+The project hypotheses are a better emotion macro-F1, lower transition jerk, and performance within the stated hardware budget. All six components are implemented at the end of FYP-1. The articulation and emotion branches, region-aware fusion and the GRU state are parts of \texttt{BehaviourNet} (Section~\ref{sec:it2-design}); the transition gate is part of the engine's emotion timeline; the portrait cache and frozen renderer are part of the engine runtime.
+
+\section{Complex Computing Problem}\label{sec:2.6}
+
+The project is a constrained generation task with proposal targets of 25 FPS, at most 6 GB peak VRAM, and at most 500 ms audio-to-frame latency after warm-up. The intended training objective balances motion reconstruction, lip synchronization, emotion, identity, temporal smoothness and transition losses. These goals affect each other: stronger emotion can distort the lips, more context can add delay and memory, and compression can remove facial detail.
+
+{\footnotesize\setlength{\parskip}{0pt}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.4697\textwidth}@{\hspace{8pt}}>{\raggedright\arraybackslash}p{0.4697\textwidth}@{}}
+\caption{Why the problem is complex}\label{tab:2-2.6-1}\\
+\toprule
+Property & How EmoStream meets it\\
+\midrule
+\endfirsthead
+\toprule
+Property & How EmoStream meets it\\
+\midrule
+\endhead
+Depth of knowledge & Audio processing, causal sequence modeling, computer vision, motion representations, optimization and real-time systems.\\
+Conflicting requirements & Lip sync, identity, emotion, quality, temporal stability, latency and VRAM compete.\\
+No obvious standard solution & Recent papers solve different subsets with different data and hardware.\\
+Data and uncertainty & Emotion labels are subjective; identities, pose, accents and recording quality vary; dataset access and licenses need checking.\\
+Significant computation & Training and evaluation use audio-video sequences, frozen deep encoders, temporal losses and GPU profiling.\\
+Interdependence & Chunk size changes motion quality, emotion fusion changes lip sync, the renderer changes identity and speed, and caching changes stability.\\
+Consequences and ethics & Failures can mislead about identity or emotion, and misuse can enable impersonation, so consent and watermarking are required.\\
+\bottomrule
+\end{longtable}
+}
+
+A pipeline of a language model, text to speech and an existing avatar service would be integration work. EmoStream trains its own behaviour model with an emotion branch and links it to a frozen renderer, so the research part is the model and its evaluation.
+
+\section{Technical Challenges}\label{sec:2.7}
+
+\begin{itemize}
+
+\item Audio context versus delay: more audio context can improve articulation, but it adds delay. The implemented model waits for 80 ms of future audio per frame, and the whole chain has 200 ms of algorithmic delay.
+
+\item Emotion versus lip sync: speech and expression share facial regions. Region-aware fusion and loss-weight tuning are planned for the later emotion work.
+
+\item Identity drift: error can build up over a long stream. The identity path is frozen and cached, and identity is measured at 10 s, 1 min, 3 min and 5 min.
+
+\item Acted and subjective emotion labels: we first validate the emotion classifier on real held-out data, report confusion matrices and add blinded human ratings.
+
+\item 6 GB memory: large modules stay frozen, features are cached, and precision and runtime are tuned only after correctness. The measured pipeline reserves about 5.3 GiB with 200 ms chunks but 8.2 GiB with 320 ms chunks, so memory limits the chunk size as well as delay does.
+
+\item Dataset access and licenses: the experiments use only MEAD, and RAVDESS is still a possible later cross-dataset evaluation. For 13 MEAD actors the audio and video files are numbered differently, so audio was matched with video by content, not by file number.
+
+\item Renderer cost: the renderer uses most of the compute. On an A10G the PyTorch renderer took 51.5 ms per frame and the TensorRT version 40.0 ms, while our behaviour model takes about 2 ms, so speed depends on the renderer and the GPU.
+
+\item Fair measurement: published numbers use different hardware and protocols, so baselines are rerun locally, warm-up is kept apart from measured runs, and p50, p95 and worst-case latency are reported.
+
+\item Timing: audio chunk, emotion command and frame timestamps must share one clock, or latency numbers mean nothing.
+
+\end{itemize}
+
+\section{Research Findings and Design Decisions}\label{sec:2.8}
+
+{\footnotesize\setlength{\parskip}{0pt}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.4697\textwidth}@{\hspace{8pt}}>{\raggedright\arraybackslash}p{0.4697\textwidth}@{}}
+\caption{How research findings shaped the design}\label{tab:2-2.8-1}\\
+\toprule
+Finding & Decision\\
+\midrule
+\endfirsthead
+\toprule
+Finding & Decision\\
+\midrule
+\endhead
+MEAD provides emotion and intensity labels over 60 actors \cite{mead} & The data pipeline uses 43 MEAD actors with actor-disjoint splits; the six held-out test actors have not been evaluated.\\
+PC-Talk controls lips and emotion through implicit keypoint deformations, and its public release builds on LivePortrait components \cite{wang2026pctalk} & Predicting compact motion for a frozen LivePortrait-style renderer is a sound route. PC-Talk is our closest reference and a baseline candidate if it can run on the same inputs. Otherwise it is reported as context.\\
+Xemo-Talker, a preprint, reports that lip-sync and emotion supervision conflict \cite{xemotalker} & Separate articulation and emotion branches, plus a leakage penalty on lip-critical dimensions.\\
+Xu et al. and StreamAvatar stream with causal compression and reference anchoring, using large diffusion backbones \cite{xu2026streamable,sun2026streamavatar} & Keep our model small and work in a motion space, with a compact state cache instead of a large generative backbone.\\
+The identity-consistent paper reaches high identity similarity at 0.2 FPS and 10.67 GB \cite{ma2026identity} & Keep identity through a cached identity path and a frozen renderer, not through a diffusion model.\\
+Headline speeds come from V100, A100, H800 and H200 GPUs & Rerun baselines under one protocol on the RTX 4050 and use published numbers only as context.\\
+AvaTalks chained ready-made tools and reports no metrics \cite{avatalks} & Define metrics, splits and ablations before building, and keep text to speech and language models out of the research claims.\\
+The committee asked that emotion not be judged only by a pretrained classifier & The classifier (HSEmotion) is scored on real MEAD validation video with the same protocol (macro-F1 0.73), so its ceiling is reported next to every result; blinded human ratings are planned for FYP-2.\\
+FaceIt shows real-time portrait animation on a mobile GPU \cite{dvoroznak2026faceit} & Renderer speed is plausible. Our measured risk is in the audio-to-motion path, so we profile each stage separately.\\
+\bottomrule
+\end{longtable}
+}
+
+\section{Pretrained Candidates Measured Before Building}\label{sec:2.9}
+
+Before writing the engine, the team ran four released audio-driven models on Modal GPUs, using the same painted portrait and 15.8 s audio clip from the Ditto repository. Each model ran from its own repository at a pinned commit. Peak GPU memory was sampled from \texttt{nvidia-smi}, so it includes every framework in the process. Table~\ref{tab:2-poc} lists the results. Lip-sync, identity and latency were not measured in this round.
+
+{\footnotesize\setlength{\parskip}{0pt}
+\begin{longtable}{@{}L{0.24\textwidth}@{\hspace{6pt}}L{0.08\textwidth}@{\hspace{6pt}}L{0.15\textwidth}@{\hspace{6pt}}L{0.12\textwidth}@{\hspace{6pt}}L{0.13\textwidth}@{\hspace{6pt}}L{0.15\textwidth}@{}}
+\caption{Released models on the same portrait and audio}\label{tab:2-poc}\\
+\toprule
+Model & GPU & Output & End-to-end FPS & Slower than real time & Peak GPU memory\\
+\midrule
+\endfirsthead
+\toprule
+Model & GPU & Output & End-to-end FPS & Slower than real time & Peak GPU memory\\
+\midrule
+\endhead
+SadTalker \cite{sadtalker} & L4 & 256 by 256 & 5.3 & 4.7 times & 3.40 GiB\\
+Ditto, 50 steps \cite{ditto} & A10G & 1432 by 1432 & 13.7--13.9 & 1.8 times & 4.96--4.97 GiB\\
+AniPortrait \cite{aniportrait} & A10G & 512 by 512 & 0.75 & 40 times & 16.87 GiB\\
+Hallo2 \cite{hallo2} & A10G & 512 by 512 & 0.22 & 111 times & 9.48 GiB\\
+\bottomrule
+\end{longtable}
+}
+
+Only SadTalker and Ditto were close to real time, and Ditto had the clearest articulation and head motion on visual inspection. Its emotion input, however, had almost no visible effect: the five emotion settings gave nearly the same smiling face, because Ditto applies motion relative to the source expression and keeps the source values outside the lip and eye keypoints. The renderer timing then decided the architecture. On an A10G, Ditto's motion model took 27.7 ms per frame and its PyTorch renderer 46.6 ms (13.3 FPS); Ditto's published TensorRT engines brought the renderer down to 40.0 ms. A light behaviour model of about 1 ms in front of the TensorRT renderer was projected to reach about 24 FPS. EmoStream therefore keeps Ditto's packaged LivePortrait renderer frozen, replaces Ditto's diffusion motion model with its own small causal model, and uses Ditto as the baseline in every comparison.
